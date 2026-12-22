@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# 本地环境与密钥（禁止提交）
+local.properties
+keystore.properties
+*.keystore
+*.jks
+*.p12
+
+# 混淆映射（仅维护者保留，用于崩溃还原）
+mapping.txt
+seeds.txt
+usage.txt
+configuration.txt
+resources.txt
+
+# 日志与临时文件
+*.log
+*.hprof
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+captures/
+.externalNativeBuild/
+.cxx/
