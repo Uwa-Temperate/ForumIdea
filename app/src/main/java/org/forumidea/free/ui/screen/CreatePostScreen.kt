@@ -493,10 +493,10 @@ fun CreatePostScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             TabRow(
-                                tabs = listOf("综合", "18+ 禁区"),
-                                selectedTabIndex = if (zone == "adult18") 1 else 0,
+                                tabs = listOf("18+ 禁区", "综合"),
+                                selectedTabIndex = if (zone == "adult18") 0 else 1,
                                 onTabSelected = { idx ->
-                                    if (idx == 1) {
+                                    if (idx == 0) {
                                         if (zone != "adult18") {
                                             if (app.adultConfirmed) zone = "adult18" else showAgeGate = true
                                         }

@@ -129,10 +129,11 @@ fun HomeScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 综合，1 18+
+    var tab by rememberSaveable { mutableIntStateOf(if (app.me != null && app.adultConfirmed) 1 else 0) } // 0 综合，1 18+
     var sort by remember { mutableStateOf(app.defaultSort.takeIf { it in SORT_KEYS } ?: "latest") }
     var showAgeGate by remember { mutableStateOf(false) }
     var showLoginGate by remember { mutableStateOf(false) }
+    var recommend by rememberSaveable { mutableStateOf(false) }
 
     var queryInput by rememberSaveable { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
@@ -160,7 +161,7 @@ fun HomeScreen(
     val loggedIn = app.me != null
     val canEditAnnouncement = app.me?.creator == true
     val zone = if (tab == 0) "general" else "adult18"
-    val feedKey = "$zone|${activeTag.orEmpty()}|$query|$sort|$loggedIn"
+    val feedKey = "$zone|${activeTag.orEmpty()}|$query|$sort|$recommend|$loggedIn"
     val filtering = !activeTag.isNullOrEmpty() || query.isNotEmpty()
 
     // 退出登录后如果还停在 18+ 分区，退回综合
@@ -173,7 +174,7 @@ fun HomeScreen(
         loading = true
         error = null
         try {
-            posts = Api.posts(zone = zone, tag = activeTag, q = query.ifEmpty { null }, sort = sort, limit = 30)
+            posts = Api.posts(zone = zone, tag = activeTag, q = query.ifEmpty { null }, sort = if (recommend) "recommend" else sort, limit = 30)
             loadedKey = feedKey
         } catch (e: ApiException) {
             if (e.status == 401 && tab == 1) {
@@ -221,7 +222,7 @@ fun HomeScreen(
 
     fun requestAdultZone() {
         if (app.me == null) showLoginGate = true
-        else if (app.adultConfirmed) tab = 1
+        else if (app.adultConfirmed) { recommend = false; tab = 1 }
         else showAgeGate = true
     }
 
@@ -389,14 +390,14 @@ fun HomeScreen(
                                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         SORT_KEYS.forEachIndexed { i, key ->
-                                            val selected = SORT_KEYS.indexOf(sort) == i
+                                            val selected = !recommend && SORT_KEYS.indexOf(sort) == i
                                             val icon = when (key) {
                                                 "latest" -> MiuixIcons.Timer
                                                 "hot" -> MiuixIcons.FavoritesFill
                                                 else -> MiuixIcons.Messages
                                             }
                                             Surface(
-                                                onClick = { sort = key },
+                                                onClick = { recommend = false; sort = key },
                                                 modifier = Modifier.weight(1f).height(34.dp),
                                                 shape = RoundedCornerShape(50),
                                                 color = if (selected) cs.tertiaryContainer else Color.Transparent,
@@ -431,7 +432,7 @@ fun HomeScreen(
                         }
                     }
 
-                    // 标签胶囊行（末尾是 18+ 分区入口）
+                    // 标签胶囊行（18+ 分区入口第一个，其余标签排在后面）
                     item(key = "tags") {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -440,8 +441,32 @@ fun HomeScreen(
                             item(key = "all") {
                                 TagChip(
                                     text = "全部",
-                                    selected = activeTag.isNullOrEmpty(),
-                                    onClick = { if (!activeTag.isNullOrEmpty()) onClearTag() },
+                                    selected = activeTag.isNullOrEmpty() && tab == 0 && !recommend,
+                                    onClick = {
+                                        recommend = false
+                                        if (tab != 0) tab = 0
+                                        if (!activeTag.isNullOrEmpty()) onClearTag()
+                                    },
+                                )
+                            }
+                            item(key = "adult") {
+                                AdultZoneChip(
+                                    selected = tab == 1,
+                                    onClick = { if (tab == 1) tab = 0 else requestAdultZone() },
+                                )
+                            }
+                            item(key = "recommend") {
+                                RecommendChip(
+                                    selected = recommend,
+                                    onClick = {
+                                        if (recommend) {
+                                            recommend = false
+                                        } else {
+                                            recommend = true
+                                            if (tab != 0) tab = 0
+                                            if (!activeTag.isNullOrEmpty()) onClearTag()
+                                        }
+                                    },
                                 )
                             }
                             items(tags.take(24), key = { it.id }) { tag ->
@@ -449,13 +474,10 @@ fun HomeScreen(
                                 TagChip(
                                     text = if (tag.postCount > 0) "#${tag.name} ${tag.postCount}" else "#${tag.name}",
                                     selected = selected,
-                                    onClick = { if (selected) onClearTag() else onOpenTag(tag.name) },
-                                )
-                            }
-                            item(key = "adult") {
-                                AdultZoneChip(
-                                    selected = tab == 1,
-                                    onClick = { if (tab == 1) tab = 0 else requestAdultZone() },
+                                    onClick = {
+                                        recommend = false
+                                        if (selected) onClearTag() else onOpenTag(tag.name)
+                                    },
                                 )
                             }
                         }
@@ -491,6 +513,7 @@ fun HomeScreen(
                                 title = "空空如也",
                                 subtitle = when {
                                     filtering -> "没有符合筛选的帖子，换个关键词或标签试试"
+                                    recommend -> "暂时没有可推荐的帖子，先随便逛逛吧"
                                     tab == 1 -> "18+ 分区还没有帖子，来发第一帖吧"
                                     else -> "还没有帖子，来发第一帖吧"
                                 },
@@ -930,6 +953,50 @@ private fun TagChip(
         ) {
             Text(
                 text = text,
+                color = fg,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecommendChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    val orange = Color(0xFFFF8A00)
+    val bg by animateColorAsState(
+        targetValue = if (selected) orange else cs.surfaceContainer,
+        animationSpec = tween(200),
+        label = "recChipBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color.White else orange,
+        animationSpec = tween(200),
+        label = "recChipFg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) Color.Transparent else orange.copy(alpha = 0.5f),
+        animationSpec = tween(200),
+        label = "recChipBorder",
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = bg,
+        contentColor = fg,
+        border = BorderStroke(1.dp, border),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "推荐",
                 color = fg,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

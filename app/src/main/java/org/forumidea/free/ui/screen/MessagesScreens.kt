@@ -178,6 +178,7 @@ import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.icon.extended.Send
 import top.yukonga.miuix.kmp.icon.extended.Show
 import top.yukonga.miuix.kmp.icon.extended.Undo
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -214,7 +215,6 @@ fun StickerManagerDialog(
     onDismiss: () -> Unit,
     onPick: ((Sticker) -> Unit)? = null,
 ) {
-    if (!show) return
     val ctx = LocalContext.current
     val cs = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -245,78 +245,68 @@ fun StickerManagerDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(14.dp).heightIn(max = 600.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = cs.surface,
-        ) {
-            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StickerGlyph(Modifier.size(22.dp), cs.primary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (onPick != null) "选择表情" else "表情包",
-                        color = cs.onSurface,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { if (!busy) picker.launch("image/*") }, enabled = !busy) {
-                        if (busy) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(MiuixIcons.AddCircle, "添加表情", tint = cs.primary)
-                        }
-                    }
-                    IconButton(onClick = onDismiss) { Icon(MiuixIcons.Close, "关闭", tint = cs.onSurfaceVariantSummary) }
+    OverlayBottomSheet(
+        show = show,
+        title = if (onPick != null) "选择表情" else "表情包",
+        endAction = {
+            IconButton(onClick = { if (!busy) picker.launch("image/*") }, enabled = !busy) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(MiuixIcons.AddCircle, "添加表情", tint = cs.primary)
                 }
-                Spacer(Modifier.height(8.dp))
-                when {
-                    loading -> LoadingBox(Modifier.padding(vertical = 24.dp))
-                    list.isEmpty() -> Column(
-                        Modifier.fillMaxWidth().padding(vertical = 30.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        StickerGlyph(Modifier.size(38.dp), cs.onSurfaceVariantSummary.copy(alpha = 0.45f))
-                        Spacer(Modifier.height(8.dp))
-                        Text("还没有表情", color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
-                    }
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        gridItems(list, key = { it.id }) { st ->
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                                DataUrlImage(
-                                    dataUrl = st.data,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .then(if (onPick != null) Modifier.clickable { onPick(st) } else Modifier),
-                                    cornerRadius = 14.dp,
-                                    contentScale = ContentScale.Fit,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(3.dp)
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.5f))
-                                        .clickable {
-                                            scope.launch {
-                                                runCatching { Api.deleteSticker(st.id) }
-                                                    .onSuccess { list = list.filter { it.id != st.id } }
-                                                    .onFailure { Toast.makeText(ctx, it.message ?: "删除失败", Toast.LENGTH_SHORT).show() }
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(MiuixIcons.Close, "删除表情", tint = Color.White, modifier = Modifier.size(11.dp))
-                                }
+            }
+        },
+        onDismissRequest = { if (!busy) onDismiss() },
+        backgroundColor = cs.surface,
+    ) {
+        Box(Modifier.fillMaxWidth().height(380.dp)) {
+            when {
+                loading -> LoadingBox(Modifier.fillMaxSize())
+                list.isEmpty() -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    StickerGlyph(Modifier.size(38.dp), cs.onSurfaceVariantSummary.copy(alpha = 0.45f))
+                    Spacer(Modifier.height(8.dp))
+                    Text("还没有表情", color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
+                }
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                ) {
+                    gridItems(list, key = { it.id }) { st ->
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                            DataUrlImage(
+                                dataUrl = st.data,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .then(if (onPick != null) Modifier.clickable { onPick(st) } else Modifier),
+                                cornerRadius = 14.dp,
+                                contentScale = ContentScale.Fit,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(3.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .clickable {
+                                        scope.launch {
+                                            runCatching { Api.deleteSticker(st.id) }
+                                                .onSuccess { list = list.filter { it.id != st.id } }
+                                                .onFailure { Toast.makeText(ctx, it.message ?: "删除失败", Toast.LENGTH_SHORT).show() }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(MiuixIcons.Close, "删除表情", tint = Color.White, modifier = Modifier.size(11.dp))
                             }
                         }
                     }
@@ -383,7 +373,7 @@ fun MessagesScreen(
             val unreadIds = notifs.filter { !it.read }.map { it.id }
             if (unreadIds.isNotEmpty()) {
                 notifs = notifs.map { if (it.read) it else it.copy(read = true) }
-                runCatching { Api.markNotificationsRead(unreadIds) }
+                runCatching { Api.markNotificationsRead(unreadIds) }.onSuccess { app.bumpRefresh() }
             }
         }
     }
@@ -489,7 +479,7 @@ fun MessagesScreen(
                                         NotificationRow(n = n) {
                                             if (!n.read) {
                                                 notifs = notifs.map { if (it.id == n.id) it.copy(read = true) else it }
-                                                scope.launch { runCatching { Api.markNotificationsRead(listOf(n.id)) } }
+                                                scope.launch { runCatching { Api.markNotificationsRead(listOf(n.id)) }.onSuccess { app.bumpRefresh() } }
                                             }
                                             when (n.linkType) {
                                                 "post" -> if (n.linkId.isNotBlank()) onOpenPost(n.linkId)
@@ -815,10 +805,10 @@ fun ChatScreen(
     var recording by remember { mutableStateOf(false) }
     var recElapsed by remember { mutableIntStateOf(0) }
     var showStickers by remember { mutableStateOf(false) }
+    var readBumped by remember(convId) { mutableStateOf(false) }
     var showPanel by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
     var stickers by remember { mutableStateOf<List<Sticker>>(emptyList()) }
-    var quickVisible by remember(convId) { mutableStateOf(true) }
     var chatTab by rememberSaveable(convId) { mutableIntStateOf(0) }
     // 长按菜单 / 引用 / 多选
     var quoteMsg by remember { mutableStateOf<ChatMessage?>(null) }
@@ -848,6 +838,10 @@ fun ChatScreen(
             conv = d.conversation
             messages = d.messages
             peerMutual = d.peerMutual
+            if (!readBumped) {
+                readBumped = true
+                app.bumpRefresh()
+            }
         } catch (e: ApiException) {
             if (e.status == 401) app.sessionExpired()
             error = e.message ?: "加载失败"
@@ -863,8 +857,8 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        runCatching { Api.stickers() }.onSuccess { stickers = it }
+    LaunchedEffect(showStickers) {
+        if (!showStickers) runCatching { Api.stickers() }.onSuccess { stickers = it }
     }
 
     LaunchedEffect(messages.size, chatTab) {
@@ -1083,6 +1077,24 @@ fun ChatScreen(
         }
     }
 
+    fun addStickerFromMessage(m: ChatMessage) {
+        if (actionBusy) return
+        actionBusy = true
+        val data = m.content
+        val nm = m.metaName.ifBlank { "表情" }
+        scope.launch {
+            try {
+                val st = Api.addSticker(nm, data)
+                if (stickers.none { it.id == st.id || it.data == st.data }) stickers = listOf(st) + stickers
+                toast("已添加到表情包")
+            } catch (e: Exception) {
+                toast(e.message ?: "添加失败")
+            }
+            actionBusy = false
+            menuMsg = null
+        }
+    }
+
     fun deleteSelected() {
         val ids = selectedIds.toList()
         if (ids.isEmpty() || actionBusy) return
@@ -1230,34 +1242,6 @@ fun ChatScreen(
                         }
                     } else {
                         if (!recording) {
-                            if (stickers.isNotEmpty() && quickVisible) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp, top = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    LazyRow(
-                                        modifier = Modifier.weight(1f),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        items(stickers.take(12), key = { it.id }) { st ->
-                                            DataUrlImage(
-                                                dataUrl = st.data,
-                                                modifier = Modifier
-                                                    .size(56.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .clickable(enabled = !sending) {
-                                                        send("sticker", st.data, JSONObject().put("name", st.name).put("stickerId", st.id))
-                                                    },
-                                                cornerRadius = 14.dp,
-                                                contentScale = ContentScale.Fit,
-                                            )
-                                        }
-                                    }
-                                    IconButton(onClick = { quickVisible = false }, modifier = Modifier.size(30.dp)) {
-                                        Icon(MiuixIcons.Close, "关闭表情推荐", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                            }
                             if (!isGroup && !peerMutual) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -1565,10 +1549,13 @@ fun ChatScreen(
         val canCopy = m.kind == "text" || m.kind == "file"
         val canRecall = m.senderUuid == myUuid && !m.recalled && m.kind != "system" &&
             System.currentTimeMillis() - m.createdAt <= 10 * 60 * 1000L
+        val canAddSticker = m.kind == "sticker" && !m.recalled && m.senderUuid != myUuid &&
+            stickers.none { it.data == m.content }
         MessageContextMenu(
             anchor = menuAnchor,
             canCopy = canCopy,
             canRecall = canRecall,
+            canAddSticker = canAddSticker,
             busy = actionBusy,
             onDismiss = { if (!actionBusy) menuMsg = null },
             onCopy = {
@@ -1580,6 +1567,7 @@ fun ChatScreen(
                 quoteSender = senderLabel(m)
                 menuMsg = null
             },
+            onAddSticker = { addStickerFromMessage(m) },
             onRecall = { recallOne(m) },
             onSelect = {
                 menuMsg = null
@@ -1636,10 +1624,12 @@ private fun MessageContextMenu(
     anchor: Rect,
     canCopy: Boolean,
     canRecall: Boolean,
+    canAddSticker: Boolean,
     busy: Boolean,
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
     onQuote: () -> Unit,
+    onAddSticker: () -> Unit,
     onRecall: () -> Unit,
     onSelect: () -> Unit,
     onDelete: () -> Unit,
@@ -1664,6 +1654,7 @@ private fun MessageContextMenu(
         ) {
             ContextMenuItem(MiuixIcons.Copy, "复制", enabled = canCopy && !busy, onClick = onCopy)
             ContextMenuItem(MiuixIcons.Reply, "引用", enabled = !busy, onClick = onQuote)
+            if (canAddSticker) ContextMenuItem(MiuixIcons.AddCircle, "添加", enabled = !busy, onClick = onAddSticker)
             if (canRecall) ContextMenuItem(MiuixIcons.Undo, "撤回", enabled = !busy, onClick = onRecall)
             ContextMenuItem(MiuixIcons.SelectAll, "多选", enabled = !busy, onClick = onSelect)
             ContextMenuItem(MiuixIcons.Delete, "删除", enabled = !busy, danger = true, onClick = onDelete)

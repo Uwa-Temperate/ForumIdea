@@ -249,7 +249,7 @@ fun ForumApp(app: AppState) {
         }
     }
 
-    // 登录后启动消息通知服务与未读轮询
+    // 登录后启动消息通知服务
     LaunchedEffect(app.booting, app.token) {
         if (app.booting) return@LaunchedEffect
         if (app.token == null) {
@@ -263,6 +263,14 @@ fun ForumApp(app: AppState) {
             runCatching { notifyPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
         runCatching { NotifyService.start(ctx) }
+    }
+    // 未读轮询：refreshTick 变化（读完消息/通知）时立即刷新角标
+    LaunchedEffect(app.booting, app.token, app.refreshTick) {
+        if (app.booting) return@LaunchedEffect
+        if (app.token == null) {
+            unreadCount = 0
+            return@LaunchedEffect
+        }
         while (isActive) {
             runCatching { Api.conversations().first + Api.notifications().first }.onSuccess { unreadCount = it }
             delay(20_000)
