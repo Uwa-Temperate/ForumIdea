@@ -151,7 +151,6 @@ fun SettingsScreen(
                         Column(Modifier.fillMaxWidth()) {
                             BasicComponent(
                                 title = "编辑资料",
-                                summary = "头像、昵称与个人简介",
                                 onClick = onEditProfile,
                                 endActions = {
                                     Icon(MiuixIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary)
@@ -160,7 +159,6 @@ fun SettingsScreen(
                             HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.6f))
                             BasicComponent(
                                 title = "修改密码",
-                                summary = "修改后其它设备需要重新登录",
                                 onClick = onChangePassword,
                                 endActions = {
                                     Icon(MiuixIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary)
@@ -193,15 +191,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(MiuixIcons.Contacts, null, tint = cs.primary, modifier = Modifier.size(26.dp))
                                 Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("还没有登录", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "登录后可以发帖、评论、点赞并进入 18+ 分区",
-                                        color = cs.onSurfaceVariantSummary,
-                                        fontSize = 12.5.sp,
-                                    )
-                                }
+                                Text("还没有登录", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             }
                             HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.6f))
                             BasicComponent(
@@ -228,12 +218,6 @@ fun SettingsScreen(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("主题模式", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "默认使用 Miuix 官方配色，切换后立即生效并记住选择",
-                            color = cs.onSurfaceVariantSummary,
-                            fontSize = 12.sp,
-                        )
                         Spacer(Modifier.height(12.dp))
                         PreferenceTabRow(
                             tabs = THEME_LABELS,
@@ -255,12 +239,6 @@ fun SettingsScreen(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text("首页默认排序", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "每次打开首页时默认使用的排序方式",
-                            color = cs.onSurfaceVariantSummary,
-                            fontSize = 12.sp,
-                        )
                         Spacer(Modifier.height(12.dp))
                         PreferenceTabRow(
                             tabs = SORT_LABELS,
@@ -283,7 +261,7 @@ fun SettingsScreen(
                     Column(Modifier.fillMaxWidth()) {
                         BasicComponent(
                             title = "清除本地缓存",
-                            summary = "清理已播放的音频与临时文件，当前占用 ${formatBytes(cacheBytes)}",
+                            summary = "已占用 ${formatBytes(cacheBytes)}",
                             onClick = {
                                 val freed = clearCache(ctx)
                                 cacheBytes = dirSize(ctx.cacheDir)
@@ -296,7 +274,6 @@ fun SettingsScreen(
                         HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.6f))
                         BasicComponent(
                             title = "刷新站点数据",
-                            summary = "重新拉取公告、标签与帖子统计",
                             onClick = {
                                 app.bumpRefresh()
                                 toast("已刷新")
@@ -383,20 +360,13 @@ fun SettingsScreen(
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "版本 2.0.5",
+                                        text = "版本 2.1.1",
                                         color = cs.primary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(14.dp))
-                            Text(
-                                text = "全自由论坛，没有管理员，也没有版主。支持文字、图片和音频，不支持视频。",
-                                color = cs.onSurfaceSecondary,
-                                fontSize = 13.sp,
-                                lineHeight = 20.sp,
-                            )
                         }
                         HorizontalDivider(color = cs.primary.copy(alpha = 0.12f))
                         BasicComponent(
@@ -414,7 +384,7 @@ fun SettingsScreen(
                         HorizontalDivider(color = cs.primary.copy(alpha = 0.12f))
                         BasicComponent(
                             title = "检查更新",
-                            summary = "当前版本 2.0.5",
+                            summary = "当前版本 2.1.1",
                             titleColor = BasicComponentDefaults.titleColor(color = cs.primary),
                             onClick = onCheckUpdate,
                             endActions = {

@@ -101,6 +101,7 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.icon.extended.Favorites
@@ -387,7 +388,7 @@ private fun MyCommentCard(
                 Spacer(Modifier.width(4.dp))
                 Text(text = formatCount(item.likes), color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
-                Text(text = "查看帖子 ›", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Icon(MiuixIcons.ChevronForward, "查看帖子", tint = cs.primary, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -430,14 +431,6 @@ fun ProfileScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text("还没有登录", color = cs.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "游客只能浏览综合区。注册一个账号，就可以发帖、评论、点赞，还能进入 18+ 分区。",
-                    color = cs.onSurfaceVariantSummary,
-                    fontSize = 13.5.sp,
-                    lineHeight = 21.sp,
-                    textAlign = TextAlign.Center,
-                )
                 Spacer(Modifier.height(22.dp))
                 Button(
                     onClick = onOpenAuth,

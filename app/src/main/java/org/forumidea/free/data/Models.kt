@@ -175,8 +175,14 @@ data class Comment(
     val content: String,
     val likes: Int,
     val likedByMe: Boolean,
+    val parentId: String = "",
+    val replyToId: String = "",
+    val replyToUuid: String = "",
+    val replyToName: String = "",
+    val replyToUid: String = "",
     val createdAt: Long,
 ) {
+    val isReply: Boolean get() = parentId.isNotBlank()
     companion object {
         fun from(o: JSONObject): Comment = Comment(
             id = o.optString("id"),
@@ -189,6 +195,11 @@ data class Comment(
             content = o.optString("content"),
             likes = o.optInt("likes"),
             likedByMe = o.optBoolean("likedByMe", false),
+            parentId = o.optString("parentId"),
+            replyToId = o.optString("replyToId"),
+            replyToUuid = o.optString("replyToUuid"),
+            replyToName = o.optString("replyToName"),
+            replyToUid = o.optString("replyToUid"),
             createdAt = o.optLong("createdAt"),
         )
     }

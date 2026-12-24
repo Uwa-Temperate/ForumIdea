@@ -382,13 +382,6 @@ fun CreatePostScreen(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text("登录后才能发帖", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "注册一个账号，就可以发文字、图片和音频。",
-                    color = cs.onSurfaceVariantSummary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                )
                 Spacer(Modifier.height(18.dp))
                 Button(
                     onClick = onOpenAuth,
@@ -409,7 +402,6 @@ fun CreatePostScreen(
             TopAppBar(
                 title = "发布新帖",
                 largeTitle = "发布新帖",
-                subtitle = "文字 · 图片 · 音频（不支持视频）",
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -755,14 +747,6 @@ fun CreatePostScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "支持图片与音频，不支持视频；单个音频约不超过 900KB。",
-                                color = cs.onSurfaceVariantSummary,
-                                fontSize = 11.5.sp,
-                                lineHeight = 17.sp,
-                            )
-
                             if (recording) {
                                 Spacer(Modifier.height(10.dp))
                                 Surface(

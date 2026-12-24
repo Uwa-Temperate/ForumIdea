@@ -27,11 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -41,17 +43,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.forumidea.free.data.Api
@@ -100,6 +109,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Lock
@@ -145,6 +155,8 @@ fun PostDetailScreen(
     var liking by remember { mutableStateOf(false) }
     var commentInput by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var replyTarget by remember { mutableStateOf<Comment?>(null) }
+    val inputFocus = remember { FocusRequester() }
     var showDeletePost by remember { mutableStateOf(false) }
     var commentToDelete by remember { mutableStateOf<Comment?>(null) }
     var preview by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
@@ -153,13 +165,17 @@ fun PostDetailScreen(
         loading = post == null
         error = null
         try {
-            val d = Api.postDetailV2(postId)
-            post = d.post
-            poll = d.poll
-            relay = d.relay
-            quote = d.quote
-            favorited = d.post.favorited
-            comments = Api.comments(postId)
+            coroutineScope {
+                val detailJob = async { Api.postDetailV2(postId) }
+                val commentsJob = async { Api.comments(postId) }
+                val d = detailJob.await()
+                post = d.post
+                poll = d.poll
+                relay = d.relay
+                quote = d.quote
+                favorited = d.post.favorited
+                comments = commentsJob.await()
+            }
         } catch (e: ApiException) {
             error = e.message ?: "加载失败"
         } catch (e: Exception) {
@@ -252,10 +268,11 @@ fun PostDetailScreen(
         sending = true
         scope.launch {
             try {
-                val c = Api.addComment(postId, content)
+                val c = Api.addComment(postId, content, replyTarget?.id.orEmpty())
                 comments = comments + c
                 post = post?.copy(commentsCount = (post?.commentsCount ?: 0) + 1)
                 commentInput = ""
+                replyTarget = null
                 app.bumpRefresh()
             } catch (e: ApiException) {
                 if (e.status == 401 && e.code != "LOGIN_REQUIRED") app.sessionExpired()
@@ -318,8 +335,12 @@ fun PostDetailScreen(
         scope.launch {
             try {
                 Api.deleteComment(c.id)
-                comments = comments.filter { it.id != c.id }
-                post = post?.let { it.copy(commentsCount = (it.commentsCount - 1).coerceAtLeast(0)) }
+                val before = comments
+                val after = before.filterNot { it.id == c.id || it.parentId == c.id }
+                comments = after
+                val removed = before.size - after.size
+                post = post?.let { p -> p.copy(commentsCount = (p.commentsCount - removed).coerceAtLeast(0)) }
+                if (replyTarget?.id == c.id || (replyTarget?.parentId == c.id)) replyTarget = null
                 app.bumpRefresh()
                 toast("评论已删除")
             } catch (e: ApiException) {
@@ -331,6 +352,11 @@ fun PostDetailScreen(
     }
 
     val isOwner = app.me != null && post?.authorUUID == app.me?.uuid
+    val replyMap = remember(comments) { comments.filter { it.isReply }.groupBy { it.parentId } }
+    val rootComments = remember(comments) {
+        val ids = comments.mapTo(HashSet()) { it.id }
+        comments.filter { !it.isReply || it.parentId !in ids }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -359,6 +385,28 @@ fun PostDetailScreen(
             ) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(cs.dividerLine)) {}
                 if (app.me != null) {
+                    val rt = replyTarget
+                    if (rt != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(MiuixIcons.Reply, null, tint = cs.primary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "回复 @${rt.authorName.ifBlank { "用户" }}：${rt.content}",
+                                color = cs.onSurfaceVariantSummary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = { replyTarget = null },
+                                modifier = Modifier.size(30.dp),
+                            ) { Icon(MiuixIcons.Close, "取消回复", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(14.dp)) }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -366,8 +414,8 @@ fun PostDetailScreen(
                         TextField(
                             value = commentInput,
                             onValueChange = { if (it.length <= 1000) commentInput = it },
-                            modifier = Modifier.weight(1f),
-                            label = "写下你的评论…",
+                            modifier = Modifier.weight(1f).focusRequester(inputFocus),
+                            label = if (rt != null) "回复 @${rt.authorName.ifBlank { "用户" }}…" else "写下你的评论…",
                             useLabelAsPlaceholder = true,
                             maxLines = 4,
                         )
@@ -376,21 +424,14 @@ fun PostDetailScreen(
                             onClick = { sendComment() },
                             enabled = !sending && commentInput.isNotBlank(),
                             colors = ButtonDefaults.buttonColorsPrimary(),
-                        ) { Text(if (sending) "发送中" else "发送") }
+                        ) { Text(if (sending) "发送中" else if (rt != null) "回复" else "发送") }
                     }
                 } else {
-                    Row(
+                    Button(
+                        onClick = onOpenAuth,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "登录后即可评论、点赞",
-                            color = cs.onSurfaceVariantSummary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(onClick = onOpenAuth, colors = ButtonDefaults.buttonColorsPrimary()) { Text("去登录") }
-                    }
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text("登录后参与评论") }
                 }
             }
         },
@@ -542,41 +583,99 @@ fun PostDetailScreen(
 
                         // 评论区标题
                         item(key = "comments_title") {
-                            Text(
-                                text = "评论 ${comments.size}",
-                                color = cs.onSurface,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "评论",
+                                    color = cs.onSurface,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Surface(shape = CircleShape, color = cs.tertiaryContainer) {
+                                    Text(
+                                        text = "${comments.size}",
+                                        color = cs.primary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
 
                         if (comments.isEmpty()) {
                             item(key = "comments_empty") {
-                                Text(
-                                    text = "还没有评论，来抢沙发吧",
-                                    color = cs.onSurfaceVariantSummary,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                )
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Icon(MiuixIcons.Messages, null, tint = cs.onSurfaceVariantSummary.copy(alpha = 0.45f), modifier = Modifier.size(30.dp))
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("暂无评论", color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
+                                }
                             }
                         } else {
-                            items(comments, key = { it.id }) { c ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().animateItem(),
-                                    cornerRadius = 18.dp,
-                                    insideMargin = PaddingValues(0.dp),
-                                    colors = CardDefaults.defaultColors(color = cs.surfaceContainer),
-                                ) {
+                            itemsIndexed(rootComments, key = { _, c -> c.id }) { index, c ->
+                                val replies = replyMap[c.id].orEmpty()
+                                Column(Modifier.fillMaxWidth().animateItem()) {
                                     CommentItem(
                                         comment = c,
                                         isOwn = app.me?.uuid == c.authorUUID,
                                         onOpenUser = { onOpenUser(c.authorUUID) },
                                         onLike = { toggleCommentLike(c) },
+                                        onReply = {
+                                            if (requireLogin()) {
+                                                replyTarget = c
+                                                inputFocus.requestFocus()
+                                            }
+                                        },
                                         onDelete = { commentToDelete = c },
                                         onReport = { if (app.me?.uuid != c.authorUUID) { if (requireLogin()) reportTarget = "comment:${c.id}" } },
-                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp),
                                     )
+                                    if (replies.isNotEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 50.dp, end = 4.dp, top = 8.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(cs.secondaryVariant)
+                                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                                        ) {
+                                            replies.forEachIndexed { ri, r ->
+                                                key(r.id) {
+                                                    CommentItem(
+                                                        comment = r,
+                                                        compact = true,
+                                                        isOwn = app.me?.uuid == r.authorUUID,
+                                                        onOpenUser = { onOpenUser(r.authorUUID) },
+                                                        onLike = { toggleCommentLike(r) },
+                                                        onReply = {
+                                                            if (requireLogin()) {
+                                                                replyTarget = r
+                                                                inputFocus.requestFocus()
+                                                            }
+                                                        },
+                                                        onDelete = { commentToDelete = r },
+                                                        onReport = { if (app.me?.uuid != r.authorUUID) { if (requireLogin()) reportTarget = "comment:${r.id}" } },
+                                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                                    )
+                                                    if (ri != replies.lastIndex) {
+                                                        HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.5f))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (index != rootComments.lastIndex) {
+                                        HorizontalDivider(
+                                            color = cs.dividerLine.copy(alpha = 0.6f),
+                                            modifier = Modifier.padding(start = 50.dp, end = 4.dp, top = 14.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -616,8 +715,8 @@ fun PostDetailScreen(
             val cDel = commentToDelete
             ConfirmDialog(
                 show = cDel != null,
-                title = "删除评论",
-                summary = "确定要删除这条评论吗？",
+                title = if (cDel?.isReply == true) "删除回复" else "删除评论",
+                summary = if (cDel?.isReply == true) "确定要删除这条回复吗？" else "删除后这条评论下的回复也会一起删除，确定吗？",
                 confirmText = "删除",
                 danger = true,
                 onDismiss = { commentToDelete = null },
@@ -670,7 +769,9 @@ private fun CommentItem(
     isOwn: Boolean,
     onOpenUser: () -> Unit,
     onLike: () -> Unit,
+    onReply: () -> Unit,
     onDelete: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
     onReport: (() -> Unit)? = null,
 ) {
@@ -679,69 +780,119 @@ private fun CommentItem(
         ForumAvatar(
             avatar = comment.authorAvatar,
             name = comment.authorName,
-            size = 32.dp,
+            size = if (compact) 26.dp else 36.dp,
             modifier = Modifier.clickable { onOpenUser() },
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(if (compact) 8.dp else 10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameWithBadge(
                     name = comment.authorName,
                     creator = comment.authorCreator,
                     modifier = Modifier.weight(1f, fill = false),
-                    fontSize = 14,
+                    fontSize = if (compact) 13 else 14,
                     bold = true,
-                    badgeSize = 13.dp,
+                    badgeSize = if (compact) 12.dp else 13.dp,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(timeAgo(comment.createdAt), color = cs.onSurfaceVariantSummary, fontSize = 11.sp)
             }
-            Spacer(Modifier.height(4.dp))
-            Text(text = comment.content, color = cs.onSurface, fontSize = 14.sp, lineHeight = 21.sp)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(3.dp))
+            if (compact) {
+                Text(
+                    text = buildAnnotatedString {
+                        if (comment.replyToName.isNotBlank()) {
+                            withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.SemiBold)) {
+                                append("回复 @${comment.replyToName} ")
+                            }
+                        }
+                        append(comment.content)
+                    },
+                    color = cs.onSurface,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                )
+            } else {
+                Text(
+                    text = comment.content,
+                    color = cs.onSurface,
+                    fontSize = 14.5.sp,
+                    lineHeight = 22.sp,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 点赞：胶囊底，已赞高亮
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(50))
+                        .background(if (comment.likedByMe) cs.primary.copy(alpha = 0.12f) else Color.Transparent)
                         .clickable { onLike() }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 7.dp, vertical = 5.dp),
                 ) {
                     Icon(
                         imageVector = if (comment.likedByMe) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
                         contentDescription = "赞",
                         tint = if (comment.likedByMe) cs.primary else cs.onSurfaceVariantSummary,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(if (compact) 13.dp else 15.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (comment.likes > 0) formatCount(comment.likes) else "赞",
-                        color = if (comment.likedByMe) cs.primary else cs.onSurfaceVariantSummary,
-                        fontSize = 12.sp,
+                    if (comment.likes > 0) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = formatCount(comment.likes),
+                            color = if (comment.likedByMe) cs.primary else cs.onSurfaceVariantSummary,
+                            fontSize = 12.sp,
+                            fontWeight = if (comment.likedByMe) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(2.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onReply() }
+                        .padding(7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Reply,
+                        contentDescription = "回复",
+                        tint = cs.onSurfaceVariantSummary,
+                        modifier = Modifier.size(if (compact) 13.dp else 15.dp),
                     )
                 }
+                Spacer(Modifier.weight(1f))
                 if (isOwn) {
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = "删除",
-                        color = cs.error,
-                        fontSize = 12.sp,
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(CircleShape)
                             .clickable { onDelete() }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                    )
+                            .padding(7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Delete,
+                            contentDescription = "删除",
+                            tint = cs.onSurfaceVariantSummary,
+                            modifier = Modifier.size(if (compact) 13.dp else 15.dp),
+                        )
+                    }
                 } else if (onReport != null) {
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = "举报",
-                        color = cs.onSurfaceVariantSummary,
-                        fontSize = 12.sp,
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(CircleShape)
                             .clickable { onReport() }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                    )
+                            .padding(7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Report,
+                            contentDescription = "举报",
+                            tint = cs.onSurfaceVariantSummary,
+                            modifier = Modifier.size(if (compact) 13.dp else 15.dp),
+                        )
+                    }
                 }
             }
         }

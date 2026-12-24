@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.forumidea.free.R
 import org.forumidea.free.data.Api
@@ -192,14 +194,19 @@ fun HomeScreen(
     }
 
     LaunchedEffect(localRefresh, app.refreshTick, loggedIn) {
-        runCatching { Api.stats() }.onSuccess {
-            stats = it
-            statsLoading = false
-        }
-        runCatching { Api.tags() }.onSuccess { tags = it }
-        runCatching { Api.site() }.onSuccess {
-            announcement = it.announcement
-            announcementMax = it.announcementMax
+        coroutineScope {
+            val statsJob = async { runCatching { Api.stats() } }
+            val tagsJob = async { runCatching { Api.tags() } }
+            val siteJob = async { runCatching { Api.site() } }
+            statsJob.await().onSuccess {
+                stats = it
+                statsLoading = false
+            }
+            tagsJob.await().onSuccess { tags = it }
+            siteJob.await().onSuccess {
+                announcement = it.announcement
+                announcementMax = it.announcementMax
+            }
         }
     }
 
@@ -664,26 +671,6 @@ private fun HeroSection(
 ) {
     val cs = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = cs.tertiaryContainer,
-            contentColor = cs.primary,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(MiuixIcons.Community, null, tint = cs.primary, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = "全自由社区平台",
-                    color = cs.primary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
         Text(
             text = buildAnnotatedString {
                 withStyle(SpanStyle(color = cs.onSurface)) { append("发现 · 分享 · ") }
@@ -692,12 +679,6 @@ private fun HeroSection(
             fontSize = 29.sp,
             fontWeight = FontWeight.Bold,
             lineHeight = 36.sp,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "在这里聊天，想说什么就说什么。",
-            color = cs.onSurfaceVariantSummary,
-            fontSize = 13.5.sp,
         )
         Spacer(Modifier.height(16.dp))
         Row(

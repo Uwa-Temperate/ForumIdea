@@ -193,8 +193,11 @@ object Api {
         return out
     }
 
-    suspend fun addComment(postId: String, content: String): Comment =
-        Comment.from(call("POST", "/api/posts/$postId/comments", JSONObject().put("content", content)).getJSONObject("comment"))
+    suspend fun addComment(postId: String, content: String, replyToId: String = ""): Comment {
+        val body = JSONObject().put("content", content)
+        if (replyToId.isNotBlank()) body.put("replyToId", replyToId)
+        return Comment.from(call("POST", "/api/posts/$postId/comments", body).getJSONObject("comment"))
+    }
 
     suspend fun deleteComment(id: String) {
         call("DELETE", "/api/comments/$id")
