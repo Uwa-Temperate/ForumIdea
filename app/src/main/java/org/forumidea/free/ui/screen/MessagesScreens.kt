@@ -30,11 +30,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1490,7 +1492,7 @@ fun ChatScreen(
                                         Icon(MiuixIcons.Reply, null, tint = cs.primary, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = "引用 @$quoteSender：${previewText(q)}",
+                                            text = "引用 ${if (isGroup) "@" else ""}$quoteSender：${previewText(q)}",
                                             color = cs.onSurfaceVariantSummary,
                                             fontSize = 12.sp,
                                             maxLines = 1,
@@ -2088,6 +2090,59 @@ private fun sampleBubblePop(arr: FloatArray, t: Float): Float {
     return arr[i] + (arr[i + 1] - arr[i]) * f
 }
 
+/** 消息气泡内的引用块：竖条 + 发送者 + 摘要；standalone 用于图片/语音等无气泡底色的消息。 */
+@Composable
+private fun BubbleQuoteBlock(
+    mine: Boolean,
+    sender: String,
+    preview: String,
+    standalone: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MiuixTheme.colorScheme
+    val fg = if (mine) cs.onPrimary else cs.onSurface
+    val bg = when {
+        standalone && mine -> cs.primary
+        standalone -> cs.surface
+        mine -> cs.onPrimary.copy(alpha = 0.16f)
+        else -> cs.surfaceContainer
+    }
+    Row(
+        modifier = modifier
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    ) {
+        Box(
+            Modifier
+                .width(2.5.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (mine) fg.copy(alpha = 0.85f) else cs.primary),
+        )
+        Spacer(Modifier.width(7.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = sender.ifBlank { "引用" },
+                color = if (mine) fg else cs.primary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = preview,
+                color = if (mine) fg.copy(alpha = 0.82f) else cs.onSurfaceSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -2202,30 +2257,16 @@ private fun MessageBubble(
                 }
                 Spacer(Modifier.height(3.dp))
             }
-            if (m.metaQuoteId.isNotBlank()) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 250.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (mine) cs.onPrimary.copy(alpha = 0.18f) else cs.tertiaryContainer)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        text = m.metaQuoteSender.ifBlank { "引用" },
-                        color = if (mine) fg else cs.primary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = m.metaQuotePreview,
-                        color = if (mine) fg.copy(alpha = 0.85f) else cs.onSurfaceSecondary,
-                        fontSize = 11.5.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            val hasQuote = m.metaQuoteId.isNotBlank()
+            if (hasQuote && m.kind != "text" && m.kind != "file") {
+                // 图片 / 表情 / 语音没有气泡底色，引用单独用气泡色块承载，保证对比度
+                BubbleQuoteBlock(
+                    mine = mine,
+                    sender = m.metaQuoteSender,
+                    preview = m.metaQuotePreview,
+                    standalone = true,
+                    modifier = Modifier.widthIn(max = 250.dp),
+                )
                 Spacer(Modifier.height(4.dp))
             }
             when (m.kind) {
@@ -2255,19 +2296,29 @@ private fun MessageBubble(
                         ),
                     )
                 }
-                "file" -> Row(
+                "file" -> Column(
                     modifier = Modifier
                         .widthIn(max = 240.dp)
                         .clip(shape)
                         .background(bg)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(MiuixIcons.File, null, tint = fg, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(m.metaName.ifBlank { "文件" }, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(formatSize(m.metaSize), color = fg.copy(alpha = 0.72f), fontSize = 11.sp, maxLines = 1)
+                    if (hasQuote) {
+                        BubbleQuoteBlock(
+                            mine = mine,
+                            sender = m.metaQuoteSender,
+                            preview = m.metaQuotePreview,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(MiuixIcons.File, null, tint = fg, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(m.metaName.ifBlank { "文件" }, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(formatSize(m.metaSize), color = fg.copy(alpha = 0.72f), fontSize = 11.sp, maxLines = 1)
+                        }
                     }
                 }
                 else -> Box(
@@ -2276,13 +2327,24 @@ private fun MessageBubble(
                         .background(bg)
                         .padding(horizontal = 13.dp, vertical = 9.dp),
                 ) {
-                    MentionText(
-                        text = m.content,
-                        color = fg,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        mentionColor = if (mine) MentionBlueOnPrimary else MentionBlue,
-                    )
+                    Column {
+                        if (hasQuote) {
+                            BubbleQuoteBlock(
+                                mine = mine,
+                                sender = m.metaQuoteSender,
+                                preview = m.metaQuotePreview,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        MentionText(
+                            text = m.content,
+                            color = fg,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            mentionColor = if (mine) MentionBlueOnPrimary else MentionBlue,
+                        )
+                    }
                 }
             }
         }
