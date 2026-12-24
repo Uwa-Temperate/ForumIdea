@@ -1,7 +1,12 @@
 package org.forumidea.free.ui.screen
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -72,6 +77,7 @@ import org.forumidea.free.data.AppState
 import org.forumidea.free.data.Attachment
 import org.forumidea.free.data.Comment
 import org.forumidea.free.data.Poll
+import org.forumidea.free.data.PersonItem
 import org.forumidea.free.data.Post
 import org.forumidea.free.data.QuoteInfo
 import org.forumidea.free.data.RelayInfo
@@ -86,7 +92,12 @@ import org.forumidea.free.ui.component.ImageViewer
 import org.forumidea.free.ui.component.InputDialog
 import org.forumidea.free.ui.component.LoadingBox
 import org.forumidea.free.ui.component.MarkdownText
+import org.forumidea.free.ui.component.MentionCandidateList
 import org.forumidea.free.ui.component.MentionText
+import org.forumidea.free.ui.component.Reveal
+import org.forumidea.free.ui.component.applyMentionAt
+import org.forumidea.free.ui.component.filterMentionCandidates
+import org.forumidea.free.ui.component.trailingMentionQuery
 import org.forumidea.free.ui.component.NameWithBadge
 import org.forumidea.free.ui.component.PollCard
 import org.forumidea.free.ui.component.QuoteCard
@@ -165,8 +176,19 @@ fun PostDetailScreen(
     var showDeletePost by remember { mutableStateOf(false) }
     var commentToDelete by remember { mutableStateOf<Comment?>(null) }
     var preview by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
-    var showMention by remember { mutableStateOf(false) }
-    var mentionUid by remember { mutableStateOf("") }
+    var mentionPeople by remember { mutableStateOf<List<PersonItem>>(emptyList()) }
+    val mentionQuery = trailingMentionQuery(commentInput)
+    val mentionOpen = mentionQuery != null && app.me != null && !sending
+    val mentionCandidates = remember(mentionPeople, mentionQuery, app.me?.uuid) {
+        filterMentionCandidates(
+            mentionPeople.filter { it.user.uuid != app.me?.uuid && !it.user.banned },
+            mentionQuery,
+        ).take(30)
+    }
+
+    LaunchedEffect(Unit) {
+        if (app.me != null) runCatching { Api.people() }.onSuccess { mentionPeople = it }
+    }
 
     LaunchedEffect(postId, reload) {
         loading = post == null
@@ -414,6 +436,17 @@ fun PostDetailScreen(
                             ) { Icon(MiuixIcons.Close, "取消回复", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(14.dp)) }
                         }
                     }
+                    AnimatedVisibility(
+                        visible = mentionOpen,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        MentionCandidateList(
+                            candidates = mentionCandidates,
+                            query = mentionQuery.orEmpty(),
+                            onPick = { p -> commentInput = applyMentionAt(commentInput, p.user.uid) },
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -426,18 +459,7 @@ fun PostDetailScreen(
                             useLabelAsPlaceholder = true,
                             maxLines = 4,
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(cs.secondaryContainer)
-                                .clickable { mentionUid = ""; showMention = true },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("@", color = cs.primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Button(
                             onClick = { sendComment() },
                             enabled = !sending && commentInput.isNotBlank(),
@@ -657,6 +679,7 @@ fun PostDetailScreen(
                                     } else {
                                         rootComments.forEachIndexed { index, c ->
                                             val replies = replyMap[c.id].orEmpty()
+                                            Reveal(index = index, modifier = Modifier.fillMaxWidth()) {
                                             Column(Modifier.fillMaxWidth()) {
                                                 CommentItem(
                                                     comment = c,
@@ -714,6 +737,7 @@ fun PostDetailScreen(
                                                     )
                                                 }
                                             }
+                                            }
                                         }
                                     }
                                 }
@@ -728,42 +752,6 @@ fun PostDetailScreen(
             // 图片查看器（双指缩放；保存时自动加水印）
             preview?.let { (data, wm, allowSave) ->
                 ImageViewer(dataUrl = data, watermark = wm, allowSave = allowSave) { preview = null }
-            }
-
-            if (showMention) {
-                OverlayDialog(
-                    show = true,
-                    title = "艾特用户",
-                    summary = "输入对方 UID，将在评论中 @ 对方",
-                    onDismissRequest = { showMention = false },
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        TextField(
-                            value = mentionUid,
-                            onValueChange = { mentionUid = it.trim().take(20) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = "对方 UID",
-                            useLabelAsPlaceholder = true,
-                            singleLine = true,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextButton(text = "取消", onClick = { showMention = false }, modifier = Modifier.weight(1f))
-                            Button(
-                                onClick = {
-                                    val u = mentionUid.trim().removePrefix("@")
-                                    if (u.isEmpty()) return@Button
-                                    commentInput = (commentInput.trimEnd() + " @" + u + " ").trimStart()
-                                    showMention = false
-                                    mentionUid = ""
-                                },
-                                enabled = mentionUid.isNotBlank(),
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                            ) { Text("艾特") }
-                        }
-                    }
-                }
             }
 
             InputDialog(

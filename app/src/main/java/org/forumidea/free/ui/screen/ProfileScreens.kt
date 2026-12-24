@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -577,13 +578,14 @@ fun ProfileScreen(
                             )
                         }
                     } else {
-                        items(posts, key = { it.id }) { post ->
+                        itemsIndexed(posts, key = { _, post -> post.id }) { index, post ->
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post.id) },
                                 onOpenUser = {},
                                 onOpenTag = {},
                                 modifier = Modifier.animateItem(),
+                                appearDelayMs = (index.coerceAtMost(7)) * 36,
                             )
                         }
                     }
@@ -613,13 +615,14 @@ fun ProfileScreen(
                             EmptyState(icon = MiuixIcons.Favorites, title = "还没有收藏")
                         }
                     } else {
-                        items(favorites, key = { it.id }) { post ->
+                        itemsIndexed(favorites, key = { _, post -> post.id }) { index, post ->
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post.id) },
                                 onOpenUser = {},
                                 onOpenTag = {},
                                 modifier = Modifier.animateItem(),
+                                appearDelayMs = (index.coerceAtMost(7)) * 36,
                             )
                         }
                     }
@@ -630,13 +633,14 @@ fun ProfileScreen(
                             EmptyState(icon = MiuixIcons.Favorites, title = "还没有点赞")
                         }
                     } else {
-                        items(liked, key = { it.id }) { post ->
+                        itemsIndexed(liked, key = { _, post -> post.id }) { index, post ->
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post.id) },
                                 onOpenUser = {},
                                 onOpenTag = {},
                                 modifier = Modifier.animateItem(),
+                                appearDelayMs = (index.coerceAtMost(7)) * 36,
                             )
                         }
                     }
@@ -995,13 +999,14 @@ fun UserProfileScreen(
                                     )
                                 }
                             } else {
-                                items(posts, key = { it.id }) { post ->
+                                itemsIndexed(posts, key = { _, post -> post.id }) { index, post ->
                                     PostCard(
                                         post = post,
                                         onClick = { onOpenPost(post.id) },
                                         onOpenUser = {},
                                         onOpenTag = onOpenTag,
                                         modifier = Modifier.animateItem(),
+                                        appearDelayMs = (index.coerceAtMost(7)) * 36,
                                     )
                                 }
                             }

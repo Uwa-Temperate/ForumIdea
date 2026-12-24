@@ -79,6 +79,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -131,6 +132,14 @@ import org.forumidea.free.ui.component.ForumAvatar
 import org.forumidea.free.ui.component.ImageViewer
 import org.forumidea.free.ui.component.LoadingBox
 import org.forumidea.free.ui.component.MarkdownText
+import org.forumidea.free.ui.component.MentionBlue
+import org.forumidea.free.ui.component.MentionBlueOnPrimary
+import org.forumidea.free.ui.component.MentionCandidateList
+import org.forumidea.free.ui.component.Reveal
+import org.forumidea.free.ui.component.applyMentionAt
+import org.forumidea.free.ui.component.filterMentionCandidates
+import org.forumidea.free.ui.component.pressScale
+import org.forumidea.free.ui.component.trailingMentionQuery
 import org.forumidea.free.ui.component.MentionText
 import org.forumidea.free.util.AudioRecorder
 import org.forumidea.free.util.RECORD_MAX_SECONDS
@@ -369,6 +378,8 @@ fun MessagesScreen(
     var gBio by remember { mutableStateOf("") }
     var gAvatar by remember { mutableStateOf("") }
     var gBusy by remember { mutableStateOf(false) }
+    var convMenu by remember { mutableStateOf<ConversationSummary?>(null) }
+    var convMenuAnchor by remember { mutableStateOf(Rect.Zero) }
     val loggedIn = app.me != null
 
     LaunchedEffect(loggedIn, reload, app.refreshTick) {
@@ -416,6 +427,29 @@ fun MessagesScreen(
         gBio = ""
         gAvatar = ""
         showNewGroup = true
+    }
+
+    fun togglePinConv(c: ConversationSummary) {
+        convMenu = null
+        scope.launch {
+            runCatching { Api.togglePinConversation(c.id) }
+                .onSuccess { reload++ }
+                .onFailure { Toast.makeText(ctx, it.message ?: "操作失败", Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    fun deleteConv(c: ConversationSummary) {
+        convMenu = null
+        scope.launch {
+            try {
+                Api.deleteConversation(c.id)
+                convs = convs.filter { it.id != c.id }
+                app.bumpRefresh()
+                Toast.makeText(ctx, "已删除会话", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(ctx, e.message ?: "删除失败", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     Scaffold(
@@ -477,17 +511,17 @@ fun MessagesScreen(
                                 Column(Modifier.fillMaxWidth()) {
                                     convs.forEachIndexed { i, c ->
                                         key(c.id) {
-                                            ConversationRow(
-                                                c = c,
-                                                onClick = { onOpenChat(c.id) },
-                                                onTogglePin = {
-                                                    scope.launch {
-                                                        runCatching { Api.togglePinConversation(c.id) }
-                                                            .onSuccess { reload++ }
-                                                            .onFailure { Toast.makeText(ctx, it.message ?: "操作失败", Toast.LENGTH_SHORT).show() }
-                                                    }
-                                                },
-                                            )
+                                            Reveal(index = i) {
+                                                ConversationRow(
+                                                    c = c,
+                                                    onClick = { onOpenChat(c.id) },
+                                                    onTogglePin = { togglePinConv(c) },
+                                                    onLongPress = { rect ->
+                                                        convMenu = c
+                                                        convMenuAnchor = rect
+                                                    },
+                                                )
+                                            }
                                         }
                                         if (i != convs.lastIndex) RowDivider(start = 76.dp)
                                     }
@@ -511,6 +545,7 @@ fun MessagesScreen(
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
                                     notifs.forEachIndexed { i, n ->
+                                        Reveal(index = i) {
                                         NotificationRow(n = n) {
                                             if (!n.read) {
                                                 notifs = notifs.map { if (it.id == n.id) it.copy(read = true) else it }
@@ -525,6 +560,7 @@ fun MessagesScreen(
                                                 "admin" -> onOpenCreator()
                                                 else -> if (n.actorUuid.isNotBlank()) onOpenUser(n.actorUuid)
                                             }
+                                        }
                                         }
                                         if (i != notifs.lastIndex) RowDivider(start = 72.dp)
                                     }
@@ -546,7 +582,7 @@ fun MessagesScreen(
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
                                     announcements.forEachIndexed { i, a ->
-                                        AnnouncementRow(a = a)
+                                        Reveal(index = i) { AnnouncementRow(a = a) }
                                         if (i != announcements.lastIndex) RowDivider(start = 68.dp)
                                     }
                                 }
@@ -559,6 +595,16 @@ fun MessagesScreen(
     }
 
     StickerManagerDialog(app = app, show = showStickers, onDismiss = { showStickers = false })
+
+    convMenu?.let { c ->
+        ConversationMenuPopup(
+            anchor = convMenuAnchor,
+            pinned = c.pinned,
+            onDismiss = { convMenu = null },
+            onTogglePin = { togglePinConv(c) },
+            onDelete = { deleteConv(c) },
+        )
+    }
 
     if (showNewGroup) {
         OverlayDialog(
@@ -684,12 +730,19 @@ private fun RowDivider(start: Dp = 0.dp) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onTogglePin: () -> Unit = {}) {
+private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onTogglePin: () -> Unit = {}, onLongPress: (Rect) -> Unit = {}) {
     val cs = MiuixTheme.colorScheme
     val displayName = c.name.ifBlank { c.peer?.name ?: if (c.isGroup) "群聊" else "用户" }
+    var rowRect by remember { mutableStateOf(Rect.Zero) }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { rowRect = it.boundsInRoot() }
+            .pressScale(0.985f)
+            .combinedClickable(onClick = onClick, onLongClick = { onLongPress(rowRect) })
+            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -773,7 +826,7 @@ private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onToggl
 private fun NotificationRow(n: NotificationItem, onClick: () -> Unit) {
     val cs = MiuixTheme.colorScheme
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().pressScale(0.985f).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.padding(top = 2.dp)) {
@@ -941,8 +994,7 @@ fun ChatScreen(
     var actionBusy by remember { mutableStateOf(false) }
     var xmasRain by remember { mutableStateOf(false) }
     var freshIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var showMention by remember { mutableStateOf(false) }
-    var mentionUid by remember { mutableStateOf("") }
+    var mentionAll by remember { mutableStateOf<List<PersonItem>>(emptyList()) }
 
     // 彩蛋：消息里出现「圣诞快乐」时，飘落 ❄️🎁🎄 持续 2 秒（每条消息只触发一次）
     LaunchedEffect(messages) {
@@ -990,6 +1042,10 @@ fun ChatScreen(
 
     LaunchedEffect(showStickers) {
         if (!showStickers) runCatching { Api.stickers() }.onSuccess { stickers = it }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { Api.people() }.onSuccess { mentionAll = it }
     }
 
     LaunchedEffect(messages.size, chatTab) {
@@ -1121,6 +1177,18 @@ fun ChatScreen(
     val isChatView = !isGroup || chatTab == 0
     val memberMap = remember(groupMembers) { groupMembers.associateBy { it.uuid } }
     val memberCount = if (groupMembers.isNotEmpty()) groupMembers.size else conv?.memberCount ?: 0
+    val mentionQuery = trailingMentionQuery(text)
+    val mentionOpen = mentionQuery != null && !sending
+    val mentionSource = remember(mentionOpen, isGroup, groupMembers, conv?.peer, mentionAll) {
+        val map = LinkedHashMap<String, PersonItem>()
+        if (isGroup) groupMembers.forEach { map[it.uuid] = PersonItem(it) }
+        conv?.peer?.let { map[it.uuid] = PersonItem(it) }
+        mentionAll.forEach { if (it.user.uuid !in map) map[it.user.uuid] = it }
+        map.values.filter { it.user.uuid != myUuid && !it.user.banned }
+    }
+    val mentionCandidates = remember(mentionSource, mentionQuery) {
+        filterMentionCandidates(mentionSource, mentionQuery).take(30)
+    }
 
     fun senderLabel(m: ChatMessage): String = when {
         m.senderUuid == myUuid -> app.me?.name ?: "我"
@@ -1409,10 +1477,20 @@ fun ChatScreen(
                                     }) { Icon(MiuixIcons.Mic, null, tint = cs.primary, modifier = Modifier.size(23.dp)) }
                                     IconTile(label = "艾特", onClick = {
                                         showPanel = false
-                                        mentionUid = ""
-                                        showMention = true
+                                        text = text + "@"
                                     }) { Text("@", color = cs.primary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                                 }
+                            }
+                            AnimatedVisibility(
+                                visible = mentionOpen,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
+                            ) {
+                                MentionCandidateList(
+                                    candidates = mentionCandidates,
+                                    query = mentionQuery.orEmpty(),
+                                    onPick = { p -> text = applyMentionAt(text, p.user.uid) },
+                                )
                             }
                             quoteMsg?.let { q ->
                                 Row(
@@ -1646,12 +1724,7 @@ fun ChatScreen(
                                 isGroup -> m.senderCreator || memberMap[m.senderUuid]?.creator == true
                                 else -> conv?.peer?.creator == true
                             }
-                            val canDelete = !isGroup || mine || conv?.ownerUuid == myUuid
-                            SwipeToDeleteBox(
-                                enabled = canDelete && !selecting,
-                                modifier = Modifier.fillMaxWidth().animateItem(),
-                                onDelete = { deleteOne(m) },
-                            ) {
+                            Box(Modifier.fillMaxWidth().animateItem()) {
                                 MessageBubble(
                                     m = m,
                                     mine = mine,
@@ -1743,100 +1816,6 @@ fun ChatScreen(
         },
     )
 
-    if (showMention) {
-        OverlayDialog(
-            show = true,
-            title = "艾特用户",
-            summary = "输入对方 UID，在消息中 @ 对方",
-            onDismissRequest = { showMention = false },
-        ) {
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                TextField(
-                    value = mentionUid,
-                    onValueChange = { mentionUid = it.trim().take(20) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = "对方 UID",
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(text = "取消", onClick = { showMention = false }, modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = {
-                            val u = mentionUid.trim().removePrefix("@")
-                            if (u.isNotEmpty()) {
-                                text = (text.trimEnd() + " @" + u + " ").trimStart()
-                                showMention = false
-                                mentionUid = ""
-                            }
-                        },
-                        enabled = mentionUid.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("艾特") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SwipeToDeleteBox(
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onDelete: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val threshold = with(density) { 64.dp.toPx() }
-    val maxDrag = with(density) { 92.dp.toPx() }
-    val offsetX = remember { Animatable(0f) }
-    Box(modifier.fillMaxWidth()) {
-        if (offsetX.value < -2f) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(cs.error.copy(alpha = (offsetX.value / -maxDrag).coerceIn(0f, 1f) * 0.92f)),
-            )
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 22.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(MiuixIcons.Delete, "删除", tint = cs.onError, modifier = Modifier.size(20.dp))
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { translationX = offsetX.value }
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            scope.launch {
-                                if (offsetX.value <= -threshold) {
-                                    offsetX.animateTo(-280f, tween(130))
-                                    onDelete()
-                                    delay(450)
-                                    offsetX.animateTo(0f, tween(160))
-                                } else {
-                                    offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                }
-                            }
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val next = (offsetX.value + dragAmount).coerceIn(-maxDrag, 0f)
-                            scope.launch { offsetX.snapTo(next) }
-                        },
-                    )
-                },
-        ) { content() }
-    }
 }
 
 @Composable
@@ -1936,6 +1915,70 @@ private fun ContextMenuItem(
         Icon(icon, label, tint = fg, modifier = Modifier.size(20.dp))
         Spacer(Modifier.height(4.dp))
         Text(label, color = fg, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ConversationMenuPopup(
+    anchor: Rect,
+    pinned: Boolean,
+    onDismiss: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    val density = LocalDensity.current
+    val provider = remember(anchor, density) {
+        ContextMenuPositionProvider(anchor, with(density) { 10.dp.roundToPx() })
+    }
+    Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(164.dp)
+                .shadow(14.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(cs.surface)
+                .padding(vertical = 6.dp),
+        ) {
+            MenuActionRow(
+                icon = if (pinned) MiuixIcons.Unpin else MiuixIcons.Pin,
+                label = if (pinned) "取消置顶" else "置顶会话",
+                tint = cs.primary,
+                onClick = onTogglePin,
+            )
+            MenuActionRow(
+                icon = MiuixIcons.Delete,
+                label = "删除会话",
+                tint = cs.error,
+                onClick = onDelete,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuActionRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(0.97f)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = if (tint == cs.error) cs.error else cs.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -2047,16 +2090,13 @@ private fun MessageBubble(
     val appear = remember { Animatable(if (animateIn) 0f else 1f) }
     LaunchedEffect(animateIn) {
         if (animateIn) {
-            appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+            // 发送后的气泡弹出：从小弹到大，带一点回弹过冲，并自底部轻轻上浮
+            appear.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 420f))
             onAnimated()
         }
     }
-    val shape = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = if (mine) 18.dp else 6.dp,
-        bottomEnd = if (mine) 6.dp else 18.dp,
-    )
+    // 四个圆角保持一致
+    val shape = RoundedCornerShape(18.dp)
     val fg = if (mine) cs.onPrimary else cs.onSurface
     val bg = if (mine) cs.primary else cs.surface
 
@@ -2069,10 +2109,17 @@ private fun MessageBubble(
             .graphicsLayer {
                 if (animateIn) {
                     val p = appear.value
-                    alpha = p.coerceIn(0f, 1f)
-                    val s = 0.72f + 0.28f * p
+                    alpha = (p * 1.8f).coerceIn(0f, 1f)
+                    val s = 0.5f + 0.5f * p
                     scaleX = s
                     scaleY = s
+                    translationY = (1f - p) * 18.dp.toPx()
+                    transformOrigin = TransformOrigin(if (mine) 0.86f else 0.14f, 1f)
+                } else {
+                    alpha = 1f
+                    scaleX = 1f
+                    scaleY = 1f
+                    translationY = 0f
                 }
             }
             .combinedClickable(onClick = onTap, onLongClick = { onLongPress(bubbleRect) })
@@ -2191,7 +2238,13 @@ private fun MessageBubble(
                         .background(bg)
                         .padding(horizontal = 13.dp, vertical = 9.dp),
                 ) {
-                    MentionText(text = m.content, color = fg, fontSize = 15.sp, lineHeight = 22.sp)
+                    MentionText(
+                        text = m.content,
+                        color = fg,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        mentionColor = if (mine) MentionBlueOnPrimary else MentionBlue,
+                    )
                 }
             }
         }
@@ -2269,7 +2322,7 @@ private fun GroupMembersTab(
         gridItems(members, key = { it.uuid }) { u ->
             val isOwner = u.uuid == ownerUuid
             Column(
-                modifier = Modifier.clickable { onOpenUser(u.uuid) },
+                modifier = Modifier.pressScale(0.94f).clickable { onOpenUser(u.uuid) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ForumAvatar(
@@ -3045,6 +3098,7 @@ fun GroupEditScreen(
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(cs.tertiaryContainer)
+                                        .pressScale(0.9f)
                                         .clickable(enabled = !addBusy) {
                                             if (addBusy) return@clickable
                                             addBusy = true

@@ -59,6 +59,7 @@ import org.forumidea.free.ui.component.ForumAvatar
 import org.forumidea.free.ui.component.EmptyState
 import org.forumidea.free.ui.component.ErrorBox
 import org.forumidea.free.ui.component.LoadingBox
+import org.forumidea.free.ui.component.pressScale
 import org.forumidea.free.util.formatDate
 import org.forumidea.free.util.readFileAsDataUrl
 import top.yukonga.miuix.kmp.basic.Button
@@ -620,7 +621,7 @@ private fun UsersTab() {
                         items(filtered, key = { it.user.uuid }) { p ->
                             val u = p.user
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().pressScale(0.985f).animateItem(),
                                 cornerRadius = 20.dp,
                                 insideMargin = PaddingValues(0.dp),
                                 colors = CardDefaults.defaultColors(color = cs.surfaceContainer),

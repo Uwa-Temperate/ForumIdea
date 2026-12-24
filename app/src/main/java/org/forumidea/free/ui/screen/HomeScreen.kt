@@ -77,6 +77,7 @@ import org.forumidea.free.ui.component.ErrorBox
 import org.forumidea.free.ui.component.MarkdownText
 import org.forumidea.free.ui.component.PostCard
 import org.forumidea.free.ui.component.PostSkeleton
+import org.forumidea.free.ui.component.Reveal
 import org.forumidea.free.ui.component.StatGrid
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -308,32 +309,38 @@ fun HomeScreen(
                 ) {
                     // 顶部：图标方块 + 论坛名 + 刷新
                     item(key = "header") {
-                        HomeHeader(
-                            spinning = loading || refreshing,
-                            spinAngle = spinAngle,
-                            onRefresh = { localRefresh++ },
-                        )
+                        Reveal(index = 0) {
+                            HomeHeader(
+                                spinning = loading || refreshing,
+                                spinAngle = spinAngle,
+                                onRefresh = { localRefresh++ },
+                            )
+                        }
                     }
 
                     // 标语 + 主按钮
                     item(key = "hero") {
-                        HeroSection(
-                            loggedIn = loggedIn,
-                            onCreate = onCreate,
-                            onOpenProfile = onOpenProfile,
-                            onOpenAuth = onOpenAuth,
-                        )
+                        Reveal(index = 1) {
+                            HeroSection(
+                                loggedIn = loggedIn,
+                                onCreate = onCreate,
+                                onOpenProfile = onOpenProfile,
+                                onOpenAuth = onOpenAuth,
+                            )
+                        }
                     }
 
                     // 2×2 大数字统计
                     item(key = "stats") {
-                        StatGrid(
-                            rows = listOf(
-                                listOf("帖子总数" to stats.posts, "注册用户" to stats.users),
-                                listOf("评论总数" to stats.comments, "今日活跃" to stats.todayActive),
-                            ),
-                            loading = statsLoading,
-                        )
+                        Reveal(index = 2) {
+                            StatGrid(
+                                rows = listOf(
+                                    listOf("帖子总数" to stats.posts, "注册用户" to stats.users),
+                                    listOf("评论总数" to stats.comments, "今日活跃" to stats.todayActive),
+                                ),
+                                loading = statsLoading,
+                            )
+                        }
                     }
 
                     // 18+ 分区提示 / 公告
@@ -343,16 +350,18 @@ fun HomeScreen(
                         }
                     } else if (announcement.isNotBlank() || canEditAnnouncement) {
                         item(key = "announce") {
-                            AnnouncementBanner(
-                                text = announcement.ifBlank { "还没有公告，点击这里写一条。" },
-                                editable = canEditAnnouncement,
-                                onClick = {
-                                    if (!canEditAnnouncement) return@AnnouncementBanner
-                                    annDraft = announcement
-                                    annError = null
-                                    showAnnEdit = true
-                                },
-                            )
+                            Reveal(index = 3) {
+                                AnnouncementBanner(
+                                    text = announcement.ifBlank { "还没有公告，点击这里写一条。" },
+                                    editable = canEditAnnouncement,
+                                    onClick = {
+                                        if (!canEditAnnouncement) return@AnnouncementBanner
+                                        annDraft = announcement
+                                        annError = null
+                                        showAnnEdit = true
+                                    },
+                                )
+                            }
                         }
                     }
 

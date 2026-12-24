@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -304,12 +305,14 @@ fun TagPostsScreen(
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(posts, key = { it.id }) { post ->
+                    itemsIndexed(posts, key = { _, post -> post.id }) { index, post ->
                         PostCard(
                             post = post,
                             onClick = { onOpenPost(post.id) },
                             onOpenUser = onOpenUser,
                             onOpenTag = onOpenTag,
+                            modifier = Modifier.animateItem(),
+                            appearDelayMs = (index.coerceAtMost(7)) * 36,
                         )
                     }
                 }

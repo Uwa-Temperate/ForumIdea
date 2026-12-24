@@ -169,6 +169,10 @@ fun MarkdownText(
     }
 }
 
+/** @ 提及高亮色：淡蓝色（抖音风格）。 */
+val MentionBlue: Color = Color(0xFF5BB0FF)
+val MentionBlueOnPrimary: Color = Color(0xFFD3ECFF)
+
 /** 纯文本 + @UID 高亮（帖子正文 / 评论 / 消息气泡用，不做 Markdown 解析）。 */
 @Composable
 fun MentionText(
@@ -181,9 +185,9 @@ fun MentionText(
     textAlign: TextAlign? = null,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    mentionColor: Color = MentionBlue,
 ) {
-    val cs = MiuixTheme.colorScheme
-    val annotated = remember(text, color, cs.primary) { buildMentionString(text, cs.primary) }
+    val annotated = remember(text, color, mentionColor) { buildMentionString(text, mentionColor) }
     Text(
         text = annotated,
         color = color,
@@ -198,7 +202,7 @@ fun MentionText(
 }
 
 fun buildMentionString(text: String, accent: Color): AnnotatedString {
-    val re = Regex("@[A-Za-z0-9_]{3,20}")
+    val re = Regex("@[A-Za-z0-9_]{2,24}")
     return buildAnnotatedString {
         var cursor = 0
         for (m in re.findAll(text)) {

@@ -444,6 +444,11 @@ object Api {
     suspend fun togglePinConversation(id: String): Boolean =
         call("POST", "/api/v2/conversations/$id/pin", JSONObject()).optBoolean("pinned")
 
+    /** 从我的消息列表中删除会话（私信 / 群聊均只对自己隐藏，对方再次发消息会重新出现）。 */
+    suspend fun deleteConversation(id: String) {
+        call("DELETE", "/api/v2/conversations/$id")
+    }
+
     suspend fun updateGroup(
         id: String,
         name: String? = null,

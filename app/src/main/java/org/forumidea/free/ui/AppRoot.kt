@@ -17,6 +17,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -651,8 +653,11 @@ private fun RootShell(
             targetState = rootTab,
             modifier = Modifier.fillMaxSize().padding(padding),
             transitionSpec = {
-                (fadeIn(tween(240)) + scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.985f)) togetherWith
-                    fadeOut(tween(140))
+                val forward = targetState.ordinal > initialState.ordinal
+                val enterSlide = slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { w -> if (forward) w / 7 else -w / 7 }
+                val exitSlide = slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { w -> if (forward) -w / 10 else w / 10 }
+                (enterSlide + fadeIn(tween(220)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = 0.978f)) togetherWith
+                    (exitSlide + fadeOut(tween(160)))
             },
             label = "rootTab",
         ) { tab ->
