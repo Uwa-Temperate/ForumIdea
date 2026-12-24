@@ -2075,7 +2075,9 @@ private val BUBBLE_POP_DY = floatArrayOf(
     -0.270f, -0.206f, -0.143f, -0.095f, -0.048f, 0.000f, 0.032f, 0.048f, 0.063f, 0.063f,
     0.048f, 0.048f, 0.032f, 0.000f, 0.000f,
 )
-private const val BUBBLE_POP_MS = 1133
+private const val BUBBLE_POP_MS = 760
+// 幅度收敛系数：整体观感更克制（过冲与位移按比例缩小）
+private const val BUBBLE_POP_GAIN = 0.55f
 
 private fun sampleBubblePop(arr: FloatArray, t: Float): Float {
     if (t <= 0f) return arr[0]
@@ -2157,13 +2159,13 @@ private fun MessageBubble(
                 .graphicsLayer {
                     if (animateIn) {
                         val t = appear.value
-                        val fade = (t / 0.75f).coerceIn(0f, 1f)
+                        val fade = (t / 0.55f).coerceIn(0f, 1f)
                         alpha = 1f - (1f - fade) * (1f - fade) * (1f - fade)
-                        scaleX = sampleBubblePop(BUBBLE_POP_SX, t)
+                        scaleX = 1f + (sampleBubblePop(BUBBLE_POP_SX, t) - 1f) * BUBBLE_POP_GAIN
                         scaleY = 1f
-                        val dx = sampleBubblePop(BUBBLE_POP_DX, t) * size.width
+                        val dx = sampleBubblePop(BUBBLE_POP_DX, t) * size.width * BUBBLE_POP_GAIN
                         translationX = if (mine) dx else -dx
-                        translationY = sampleBubblePop(BUBBLE_POP_DY, t) * size.height
+                        translationY = sampleBubblePop(BUBBLE_POP_DY, t) * size.height * BUBBLE_POP_GAIN
                         transformOrigin = TransformOrigin(if (mine) 1f else 0f, 1f)
                     } else {
                         alpha = 1f
@@ -2176,8 +2178,8 @@ private fun MessageBubble(
                 .then(
                     // 弹出瞬间带由虚到实的模糊，随回弹衰减到 0（Android 12 以下自动忽略）
                     if (animateIn) {
-                        val bt = (1f - appear.value / 0.5f).coerceIn(0f, 1f)
-                        val r = 10f * bt * bt
+                        val bt = (1f - appear.value / 0.42f).coerceIn(0f, 1f)
+                        val r = 5f * bt * bt
                         Modifier.blur(r.dp, r.dp, BlurredEdgeTreatment.Unbounded)
                     } else {
                         Modifier
