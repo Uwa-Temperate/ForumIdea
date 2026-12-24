@@ -588,100 +588,108 @@ fun PostDetailScreen(
                             }
                         }
 
-                        // 评论区标题
-                        item(key = "comments_title") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                        // 评论区：整块垫一张白色卡片
+                        item(key = "comments_card") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 24.dp,
+                                insideMargin = PaddingValues(0.dp),
+                                colors = CardDefaults.defaultColors(color = cs.surfaceContainer),
                             ) {
-                                Text(
-                                    text = "评论",
-                                    color = cs.onSurface,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Spacer(Modifier.width(7.dp))
-                                Surface(shape = CircleShape, color = cs.tertiaryContainer) {
-                                    Text(
-                                        text = "${comments.size}",
-                                        color = cs.primary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
+                                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    // 评论区标题
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "评论",
+                                            color = cs.onSurface,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Spacer(Modifier.width(7.dp))
+                                        Surface(shape = CircleShape, color = cs.tertiaryContainer) {
+                                            Text(
+                                                text = "${comments.size}",
+                                                color = cs.primary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
 
-                        if (comments.isEmpty()) {
-                            item(key = "comments_empty") {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Icon(MiuixIcons.Messages, null, tint = cs.onSurfaceVariantSummary.copy(alpha = 0.45f), modifier = Modifier.size(30.dp))
-                                    Spacer(Modifier.height(8.dp))
-                                    Text("还没有评论，来抢沙发吧", color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
-                                }
-                            }
-                        } else {
-                            itemsIndexed(rootComments, key = { _, c -> c.id }) { index, c ->
-                                val replies = replyMap[c.id].orEmpty()
-                                Column(Modifier.fillMaxWidth().animateItem()) {
-                                    CommentItem(
-                                        comment = c,
-                                        isOwn = app.me?.uuid == c.authorUUID,
-                                        onOpenUser = { onOpenUser(c.authorUUID) },
-                                        onLike = { toggleCommentLike(c) },
-                                        onReply = {
-                                            if (requireLogin()) {
-                                                replyTarget = c
-                                                inputFocus.requestFocus()
-                                            }
-                                        },
-                                        onDelete = { commentToDelete = c },
-                                        onReport = { if (app.me?.uuid != c.authorUUID) { if (requireLogin()) reportTarget = "comment:${c.id}" } },
-                                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp),
-                                    )
-                                    if (replies.isNotEmpty()) {
+                                    if (comments.isEmpty()) {
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 50.dp, end = 4.dp, top = 8.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(cs.secondaryVariant)
-                                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
-                                            replies.forEachIndexed { ri, r ->
-                                                key(r.id) {
-                                                    CommentItem(
-                                                        comment = r,
-                                                        compact = true,
-                                                        isOwn = app.me?.uuid == r.authorUUID,
-                                                        onOpenUser = { onOpenUser(r.authorUUID) },
-                                                        onLike = { toggleCommentLike(r) },
-                                                        onReply = {
-                                                            if (requireLogin()) {
-                                                                replyTarget = r
-                                                                inputFocus.requestFocus()
+                                            Icon(MiuixIcons.Messages, null, tint = cs.onSurfaceVariantSummary.copy(alpha = 0.45f), modifier = Modifier.size(30.dp))
+                                            Spacer(Modifier.height(8.dp))
+                                            Text("还没有评论，来抢沙发吧", color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
+                                        }
+                                    } else {
+                                        rootComments.forEachIndexed { index, c ->
+                                            val replies = replyMap[c.id].orEmpty()
+                                            Column(Modifier.fillMaxWidth()) {
+                                                CommentItem(
+                                                    comment = c,
+                                                    isOwn = app.me?.uuid == c.authorUUID,
+                                                    onOpenUser = { onOpenUser(c.authorUUID) },
+                                                    onLike = { toggleCommentLike(c) },
+                                                    onReply = {
+                                                        if (requireLogin()) {
+                                                            replyTarget = c
+                                                            inputFocus.requestFocus()
+                                                        }
+                                                    },
+                                                    onDelete = { commentToDelete = c },
+                                                    onReport = { if (app.me?.uuid != c.authorUUID) { if (requireLogin()) reportTarget = "comment:${c.id}" } },
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                                                )
+                                                if (replies.isNotEmpty()) {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 46.dp, top = 8.dp)
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(cs.surface)
+                                                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                                                    ) {
+                                                        replies.forEachIndexed { ri, r ->
+                                                            key(r.id) {
+                                                                CommentItem(
+                                                                    comment = r,
+                                                                    compact = true,
+                                                                    isOwn = app.me?.uuid == r.authorUUID,
+                                                                    onOpenUser = { onOpenUser(r.authorUUID) },
+                                                                    onLike = { toggleCommentLike(r) },
+                                                                    onReply = {
+                                                                        if (requireLogin()) {
+                                                                            replyTarget = r
+                                                                            inputFocus.requestFocus()
+                                                                        }
+                                                                    },
+                                                                    onDelete = { commentToDelete = r },
+                                                                    onReport = { if (app.me?.uuid != r.authorUUID) { if (requireLogin()) reportTarget = "comment:${r.id}" } },
+                                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                                                )
+                                                                if (ri != replies.lastIndex) {
+                                                                    HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.5f))
+                                                                }
                                                             }
-                                                        },
-                                                        onDelete = { commentToDelete = r },
-                                                        onReport = { if (app.me?.uuid != r.authorUUID) { if (requireLogin()) reportTarget = "comment:${r.id}" } },
-                                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                                    )
-                                                    if (ri != replies.lastIndex) {
-                                                        HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.5f))
+                                                        }
                                                     }
+                                                }
+                                                if (index != rootComments.lastIndex) {
+                                                    HorizontalDivider(
+                                                        color = cs.dividerLine.copy(alpha = 0.6f),
+                                                        modifier = Modifier.padding(start = 46.dp, top = 14.dp),
+                                                    )
                                                 }
                                             }
                                         }
-                                    }
-                                    if (index != rootComments.lastIndex) {
-                                        HorizontalDivider(
-                                            color = cs.dividerLine.copy(alpha = 0.6f),
-                                            modifier = Modifier.padding(start = 50.dp, end = 4.dp, top = 14.dp),
-                                        )
                                     }
                                 }
                             }
