@@ -278,6 +278,11 @@ fun ForumApp(app: AppState) {
     }
 
     fun navigate(key: NavKey) {
+        val existing = backStack.indexOf(key)
+        if (existing >= 0) {
+            while (backStack.lastIndex > existing) backStack.removeAt(backStack.lastIndex)
+            return
+        }
         backStack.add(key)
     }
 

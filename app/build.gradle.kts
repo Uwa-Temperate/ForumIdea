@@ -15,8 +15,8 @@ android {
         applicationId = "org.forumidea.free"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "3.1.2"
+        versionCode = 23
+        versionName = "3.1225.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

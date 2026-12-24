@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -466,6 +467,9 @@ fun PostDetailScreen(
                                 colors = CardDefaults.defaultColors(color = cs.surfaceContainer),
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    // 作者名字 / 标题 / 正文 / 标签：长按可选中、复制、全选
+                                    SelectionContainer(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth()) {
                                     // 作者信息
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         ForumAvatar(
@@ -530,6 +534,8 @@ fun PostDetailScreen(
                                         ) {
                                             p.tags.forEach { t -> TagPill(text = t, onClick = { onOpenTag(t) }) }
                                         }
+                                    }
+                                    }
                                     }
 
                                     // 引用 / 投票 / 接龙
