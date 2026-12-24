@@ -9,6 +9,9 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -17,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -65,6 +69,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -346,6 +351,7 @@ fun MessagesScreen(
     var gBio by remember { mutableStateOf("") }
     var gAvatar by remember { mutableStateOf("") }
     var gBusy by remember { mutableStateOf(false) }
+    var gAllUsers by remember { mutableStateOf(false) }
     val loggedIn = app.me != null
 
     LaunchedEffect(loggedIn, reload, app.refreshTick) {
@@ -392,6 +398,7 @@ fun MessagesScreen(
         gName = ""
         gBio = ""
         gAvatar = ""
+        gAllUsers = false
         showNewGroup = true
     }
 
@@ -555,6 +562,18 @@ fun MessagesScreen(
                 TextField(value = gName, onValueChange = { if (it.length <= 30) gName = it }, modifier = Modifier.fillMaxWidth(), label = "群名称", useLabelAsPlaceholder = true, singleLine = true)
                 Spacer(Modifier.height(10.dp))
                 TextField(value = gBio, onValueChange = { if (it.length <= 200) gBio = it }, modifier = Modifier.fillMaxWidth(), label = "群简介（选填）", useLabelAsPlaceholder = true, minLines = 2, maxLines = 4)
+                if (app.me?.creator == true) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(MiuixIcons.Contacts, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("拉入全部用户", color = cs.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = gAllUsers, onCheckedChange = { if (!gBusy) gAllUsers = it })
+                    }
+                }
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = {
@@ -567,7 +586,7 @@ fun MessagesScreen(
                         gBusy = true
                         scope.launch {
                             try {
-                                val c = Api.createGroup(n, gBio.trim(), gAvatar)
+                                val c = Api.createGroup(n, gBio.trim(), gAvatar, gAllUsers)
                                 showNewGroup = false
                                 reload++
                                 onOpenChat(c.id)
@@ -775,6 +794,68 @@ private fun AnnouncementRow(a: Announcement) {
     }
 }
 
+// ── 彩蛋：私信「圣诞快乐」触发飘落 Emoji ──────────────────────────────
+
+private object XmasEffectSeen {
+    private val shown = HashSet<String>()
+    fun mark(id: String): Boolean = shown.add(id)
+}
+
+private data class XmasDrop(
+    val emoji: String,
+    val x: Float,
+    val delayMs: Int,
+    val durationMs: Int,
+    val sizeSp: Int,
+    val drift: Float,
+    val spin: Float,
+    val startY: Float,
+)
+
+@Composable
+private fun XmasEmojiRain(onFinished: () -> Unit) {
+    val drops = remember {
+        val pool = listOf("❄️", "🎁", "🎄")
+        val rnd = kotlin.random.Random(1225)
+        List(60) {
+            XmasDrop(
+                emoji = pool[rnd.nextInt(pool.size)],
+                x = rnd.nextFloat(),
+                delayMs = rnd.nextInt(800),
+                durationMs = 1100 + rnd.nextInt(800),
+                sizeSp = 16 + rnd.nextInt(22),
+                drift = (rnd.nextFloat() - 0.5f) * 140f,
+                spin = (rnd.nextFloat() - 0.5f) * 320f,
+                startY = -0.2f - rnd.nextFloat() * 1.3f,
+            )
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(2000)
+        onFinished()
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        drops.forEach { d ->
+            val progress = remember { Animatable(0f) }
+            LaunchedEffect(Unit) {
+                progress.animateTo(1f, tween(durationMillis = d.durationMs, delayMillis = d.delayMs, easing = LinearEasing))
+            }
+            val p = progress.value
+            Text(
+                text = d.emoji,
+                fontSize = d.sizeSp.sp,
+                modifier = Modifier.graphicsLayer {
+                    translationX = d.x * w + d.drift * p
+                    translationY = (d.startY + p * 1.6f) * h
+                    rotationZ = d.spin * p
+                },
+            )
+        }
+    }
+}
+
 // ── 聊天页（私信 / 群聊）──────────────────────────────────────────────
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -818,6 +899,13 @@ fun ChatScreen(
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionBusy by remember { mutableStateOf(false) }
+    var xmasRain by remember { mutableStateOf(false) }
+
+    // 彩蛋：消息里出现「圣诞快乐」时，飘落 ❄️🎁🎄 持续 2 秒（每条消息只触发一次）
+    LaunchedEffect(messages) {
+        val hit = messages.firstOrNull { it.kind == "text" && !it.recalled && it.content.contains("圣诞快乐") && XmasEffectSeen.mark(it.id) }
+        if (hit != null) xmasRain = true
+    }
 
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
 
@@ -1118,6 +1206,7 @@ fun ChatScreen(
         exitSelect()
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1542,6 +1631,10 @@ fun ChatScreen(
             preview?.let { (data, wm, allow) ->
                 ImageViewer(dataUrl = data, watermark = wm, allowSave = allow) { preview = null }
             }
+        }
+    }
+        if (xmasRain) {
+            XmasEmojiRain { xmasRain = false }
         }
     }
 

@@ -390,8 +390,14 @@ object Api {
         call("POST", "/api/v2/messages/delete", JSONObject().put("ids", arr))
     }
 
-    suspend fun createGroup(name: String, bio: String, avatar: String): ConversationSummary =
-        ConversationSummary.from(call("POST", "/api/v2/groups", JSONObject().put("name", name).put("bio", bio).put("avatar", avatar)).getJSONObject("conversation"))
+    suspend fun createGroup(name: String, bio: String, avatar: String, allUsers: Boolean = false): ConversationSummary =
+        ConversationSummary.from(
+            call(
+                "POST",
+                "/api/v2/groups",
+                JSONObject().put("name", name).put("bio", bio).put("avatar", avatar).put("allUsers", allUsers),
+            ).getJSONObject("conversation"),
+        )
 
     suspend fun updateGroup(
         id: String,
