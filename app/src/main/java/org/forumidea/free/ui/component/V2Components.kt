@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -45,9 +47,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +175,7 @@ fun ImageViewer(
     }
 }
 
-/** 应用内更新：下载 APK 后调起系统安装器。 */
+/** 应用内更新：下载 APK 后调起系统安装器。直接画在根浮层上（不依赖弹窗宿主），保证一定能弹出。 */
 @Composable
 fun AppUpdateDialog(
     info: AppVersionInfo,
@@ -185,15 +189,53 @@ fun AppUpdateDialog(
     var progress by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    OverlayDialog(
-        show = true,
-        title = "发现新版本 ${info.versionName}",
-        summary = info.note.ifBlank { null },
-        largeScreen = true,
-        onDismissRequest = { if (!busy) onDismiss() },
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(100f)
+            .background(cs.windowDimming)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { if (!busy) onDismiss() },
+        contentAlignment = Alignment.Center,
     ) {
-        Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 28.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(32.dp))
+                .background(cs.background)
+                // 拦截卡片内点击，避免误触背景关闭
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {}
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "发现新版本 ${info.versionName}",
+                color = cs.onBackground,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (info.note.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = info.note,
+                    color = cs.onSurfaceSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (busy) {
+                Spacer(Modifier.height(16.dp))
                 Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(cs.secondaryVariant)) {
                     Box(Modifier.fillMaxWidth(progress / 100f).fillMaxHeight().background(cs.primary))
                 }
@@ -201,10 +243,10 @@ fun AppUpdateDialog(
                 Text("正在下载 $progress%", color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
             }
             if (error != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(error ?: "", color = cs.error, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(error ?: "", color = cs.error, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(text = "稍后", onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f))
                 Button(
