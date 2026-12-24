@@ -71,6 +71,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -515,7 +517,6 @@ fun MessagesScreen(
                                                 ConversationRow(
                                                     c = c,
                                                     onClick = { onOpenChat(c.id) },
-                                                    onTogglePin = { togglePinConv(c) },
                                                     onLongPress = { rect ->
                                                         convMenu = c
                                                         convMenuAnchor = rect
@@ -732,7 +733,7 @@ private fun RowDivider(start: Dp = 0.dp) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onTogglePin: () -> Unit = {}, onLongPress: (Rect) -> Unit = {}) {
+private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onLongPress: (Rect) -> Unit = {}) {
     val cs = MiuixTheme.colorScheme
     val displayName = c.name.ifBlank { c.peer?.name ?: if (c.isGroup) "群聊" else "用户" }
     var rowRect by remember { mutableStateOf(Rect.Zero) }
@@ -742,7 +743,7 @@ private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onToggl
             .onGloballyPositioned { rowRect = it.boundsInRoot() }
             .pressScale(0.985f)
             .combinedClickable(onClick = onClick, onLongClick = { onLongPress(rowRect) })
-            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -802,21 +803,6 @@ private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onToggl
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(if (c.pinned) cs.tertiaryContainer else Color.Transparent)
-                .clickable(onClick = onTogglePin),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (c.pinned) MiuixIcons.Unpin else MiuixIcons.Pin,
-                contentDescription = if (c.pinned) "取消置顶" else "置顶",
-                tint = if (c.pinned) cs.primary else cs.onSurfaceVariantSummary,
-                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -2066,6 +2052,40 @@ private fun chatTimeLabel(ts: Long): String {
     return fmt.format(Date(ts))
 }
 
+
+// 发送气泡弹出动效：按参考视频逐帧测量得到的 30fps 采样曲线（35 帧 ≈ 1133ms）。
+// sx：宽度从 0.39 弹簧式放大到 1，先过冲至 1.30 再回落到 1.0；
+// dx：右下角水平回摆（相对气泡宽度）；dy：右下角垂直位移（相对气泡高度），
+// 气泡从下方 0.95 个自身高度处上浮，越过终点 0.44 个高度后回落。
+private val BUBBLE_POP_SX = floatArrayOf(
+    0.388f, 0.391f, 0.444f, 0.509f, 0.593f, 0.693f, 0.798f, 0.919f, 1.025f, 1.127f,
+    1.214f, 1.270f, 1.298f, 1.295f, 1.270f, 1.230f, 1.183f, 1.130f, 1.084f, 1.040f,
+    1.003f, 0.978f, 0.963f, 0.957f, 0.963f, 0.978f, 0.994f, 1.006f, 1.000f, 1.000f,
+    1.006f, 1.003f, 1.006f, 1.003f, 1.000f,
+)
+private val BUBBLE_POP_DX = floatArrayOf(
+    -0.043f, -0.047f, -0.037f, -0.022f, -0.006f, 0.016f, 0.037f, 0.062f, 0.078f, 0.090f,
+    0.096f, 0.090f, 0.075f, 0.050f, 0.022f, -0.006f, -0.031f, -0.050f, -0.062f, -0.068f,
+    -0.071f, -0.068f, -0.059f, -0.047f, -0.028f, -0.009f, 0.006f, 0.019f, 0.019f, 0.019f,
+    0.019f, 0.012f, 0.009f, 0.003f, 0.000f,
+)
+private val BUBBLE_POP_DY = floatArrayOf(
+    0.952f, 0.873f, 0.841f, 0.810f, 0.714f, 0.603f, 0.492f, 0.365f, 0.238f, 0.111f,
+    -0.016f, -0.143f, -0.254f, -0.333f, -0.397f, -0.429f, -0.444f, -0.413f, -0.365f, -0.317f,
+    -0.270f, -0.206f, -0.143f, -0.095f, -0.048f, 0.000f, 0.032f, 0.048f, 0.063f, 0.063f,
+    0.048f, 0.048f, 0.032f, 0.000f, 0.000f,
+)
+private const val BUBBLE_POP_MS = 1133
+
+private fun sampleBubblePop(arr: FloatArray, t: Float): Float {
+    if (t <= 0f) return arr[0]
+    if (t >= 1f) return arr[arr.lastIndex]
+    val pos = t * arr.lastIndex
+    val i = pos.toInt().coerceAtMost(arr.lastIndex - 1)
+    val f = pos - i
+    return arr[i] + (arr[i + 1] - arr[i]) * f
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -2090,8 +2110,8 @@ private fun MessageBubble(
     val appear = remember { Animatable(if (animateIn) 0f else 1f) }
     LaunchedEffect(animateIn) {
         if (animateIn) {
-            // 发送后的气泡弹出：从小弹到大，带一点回弹过冲，并自底部轻轻上浮
-            appear.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 420f))
+            // 发送后的气泡弹出：自右下角弹出，宽度弹簧式放大并回摆，整体上浮越过终点后落定
+            appear.animateTo(1f, tween(BUBBLE_POP_MS, easing = LinearEasing))
             onAnimated()
         }
     }
@@ -2104,24 +2124,10 @@ private fun MessageBubble(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { bubbleRect = it.boundsInRoot() }
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) cs.primary.copy(alpha = 0.10f) else Color.Transparent)
-            .graphicsLayer {
-                if (animateIn) {
-                    val p = appear.value
-                    alpha = (p * 1.8f).coerceIn(0f, 1f)
-                    val s = 0.5f + 0.5f * p
-                    scaleX = s
-                    scaleY = s
-                    translationY = (1f - p) * 18.dp.toPx()
-                    transformOrigin = TransformOrigin(if (mine) 0.86f else 0.14f, 1f)
-                } else {
-                    alpha = 1f
-                    scaleX = 1f
-                    scaleY = 1f
-                    translationY = 0f
-                }
-            }
+            .background(
+                if (selected) cs.primary.copy(alpha = 0.10f) else Color.Transparent,
+                RoundedCornerShape(14.dp),
+            )
             .combinedClickable(onClick = onTap, onLongClick = { onLongPress(bubbleRect) })
             .padding(vertical = 3.dp),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -2146,7 +2152,37 @@ private fun MessageBubble(
         }
         Column(
             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-            modifier = Modifier.widthIn(max = 278.dp),
+            modifier = Modifier
+                .widthIn(max = 278.dp)
+                .graphicsLayer {
+                    if (animateIn) {
+                        val t = appear.value
+                        val fade = (t / 0.75f).coerceIn(0f, 1f)
+                        alpha = 1f - (1f - fade) * (1f - fade) * (1f - fade)
+                        scaleX = sampleBubblePop(BUBBLE_POP_SX, t)
+                        scaleY = 1f
+                        val dx = sampleBubblePop(BUBBLE_POP_DX, t) * size.width
+                        translationX = if (mine) dx else -dx
+                        translationY = sampleBubblePop(BUBBLE_POP_DY, t) * size.height
+                        transformOrigin = TransformOrigin(if (mine) 1f else 0f, 1f)
+                    } else {
+                        alpha = 1f
+                        scaleX = 1f
+                        scaleY = 1f
+                        translationX = 0f
+                        translationY = 0f
+                    }
+                }
+                .then(
+                    // 弹出瞬间带由虚到实的模糊，随回弹衰减到 0（Android 12 以下自动忽略）
+                    if (animateIn) {
+                        val bt = (1f - appear.value / 0.5f).coerceIn(0f, 1f)
+                        val r = 10f * bt * bt
+                        Modifier.blur(r.dp, r.dp, BlurredEdgeTreatment.Unbounded)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             if (showName) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
