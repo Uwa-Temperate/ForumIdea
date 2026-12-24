@@ -427,11 +427,18 @@ fun PostDetailScreen(
                         ) { Text(if (sending) "发送中" else if (rt != null) "回复" else "发送") }
                     }
                 } else {
-                    Button(
-                        onClick = onOpenAuth,
+                    Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("登录后参与评论") }
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "登录后即可评论、点赞",
+                            color = cs.onSurfaceVariantSummary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(onClick = onOpenAuth, colors = ButtonDefaults.buttonColorsPrimary()) { Text("去登录") }
+                    }
                 }
             }
         },
@@ -614,7 +621,7 @@ fun PostDetailScreen(
                                 ) {
                                     Icon(MiuixIcons.Messages, null, tint = cs.onSurfaceVariantSummary.copy(alpha = 0.45f), modifier = Modifier.size(30.dp))
                                     Spacer(Modifier.height(8.dp))
-                                    Text("暂无评论", color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
+                                    Text("还没有评论，来抢沙发吧", color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
                                 }
                             }
                         } else {

@@ -327,6 +327,13 @@ fun AuthScreen(
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "没有管理员，也没有版主",
+                        color = cs.onSurfaceVariantSummary,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             item(key = "tabs") {
@@ -379,6 +386,12 @@ fun AuthScreen(
                                 }
                                 Text("本机快捷登录")
                             }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "读取本机设备码，免密码登录",
+                                color = cs.onSurfaceVariantSummary,
+                                fontSize = 11.5.sp,
+                            )
                         }
                     }
                 }
@@ -395,6 +408,14 @@ fun AuthScreen(
                         }
                         Text(if (loading) "登录中…" else "登录")
                     }
+                }
+                item(key = "login_hint") {
+                    Text(
+                        text = "游客只能浏览综合区；登录后可以发帖、评论、点赞并进入 18+ 分区。",
+                        color = cs.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                    )
                 }
             } else {
                 item(key = "quick_register_btn") {
@@ -424,6 +445,13 @@ fun AuthScreen(
                                 ) { Text("本机快捷登录") }
                             }
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "自动生成账号，设备码保存在 Download/ForumIdea，卸载后仍可凭它登录",
+                            color = cs.onSurfaceVariantSummary,
+                            fontSize = 11.5.sp,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
                 item(key = "avatar") {
@@ -443,10 +471,12 @@ fun AuthScreen(
                                 EditBadge(24.dp)
                             }
                         }
-                        if (avatarBusy) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(text = "头像处理中…", color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
-                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (avatarBusy) "头像处理中…" else if (avatar.isEmpty()) "点击选择头像（可选）" else "点击更换头像",
+                            color = cs.onSurfaceVariantSummary,
+                            fontSize = 12.sp,
+                        )
                     }
                 }
                 item(key = "name") {
@@ -519,6 +549,18 @@ fun AuthScreen(
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(if (loading) "注册中…" else "注册并登录")
+                    }
+                }
+                item(key = "reg_note") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CreatorBadge(14.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "第一个注册的账号名字旁会带蓝色 V 标，个人主页下方标注「论坛制作者」，并可以修改首页公告。",
+                            color = cs.onSurfaceVariantSummary,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                        )
                     }
                 }
             }

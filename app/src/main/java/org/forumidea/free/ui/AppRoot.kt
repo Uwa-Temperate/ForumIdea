@@ -181,6 +181,16 @@ private fun BootSplash() {
                     translationY = rise
                 },
             )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "全自由论坛 · 想说什么就说什么",
+                color = cs.onSurfaceVariantSummary,
+                fontSize = 13.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = appear
+                    translationY = rise
+                },
+            )
             Spacer(Modifier.height(22.dp))
             CircularProgressIndicator(
                 modifier = Modifier.graphicsLayer { alpha = appear },

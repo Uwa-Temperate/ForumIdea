@@ -671,6 +671,26 @@ private fun HeroSection(
 ) {
     val cs = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = cs.tertiaryContainer,
+            contentColor = cs.primary,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(MiuixIcons.Community, null, tint = cs.primary, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "全自由社区平台",
+                    color = cs.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Text(
             text = buildAnnotatedString {
                 withStyle(SpanStyle(color = cs.onSurface)) { append("发现 · 分享 · ") }
@@ -679,6 +699,12 @@ private fun HeroSection(
             fontSize = 29.sp,
             fontWeight = FontWeight.Bold,
             lineHeight = 36.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "在这里聊天，想说什么就说什么。",
+            color = cs.onSurfaceVariantSummary,
+            fontSize = 13.5.sp,
         )
         Spacer(Modifier.height(16.dp))
         Row(
