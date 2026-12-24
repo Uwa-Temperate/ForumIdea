@@ -129,7 +129,7 @@ fun HomeScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var tab by rememberSaveable { mutableIntStateOf(if (app.me != null && app.adultConfirmed) 1 else 0) } // 0 综合，1 18+
+    var tab by remember { mutableIntStateOf(0) } // 0 综合（全部），1 18+；默认始终停在综合
     var sort by remember { mutableStateOf(app.defaultSort.takeIf { it in SORT_KEYS } ?: "latest") }
     var showAgeGate by remember { mutableStateOf(false) }
     var showLoginGate by remember { mutableStateOf(false) }
