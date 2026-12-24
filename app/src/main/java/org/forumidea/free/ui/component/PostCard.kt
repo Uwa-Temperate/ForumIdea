@@ -275,12 +275,20 @@ fun PostCard(
 
             if (post.tags.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                FlowRow(
+                Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    post.tags.forEach { tag ->
+                    post.tags.take(3).forEach { tag ->
                         TagPill(text = tag, onClick = { onOpenTag(tag) })
+                    }
+                    if (post.tags.size > 3) {
+                        Text(
+                            text = "+${post.tags.size - 3}",
+                            color = cs.onSurfaceVariantSummary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
             }

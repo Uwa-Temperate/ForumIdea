@@ -76,6 +76,7 @@ import org.forumidea.free.ui.component.LoadingBox
 import org.forumidea.free.ui.component.NameWithBadge
 import org.forumidea.free.ui.component.PostCard
 import org.forumidea.free.ui.component.PostSkeleton
+import org.forumidea.free.ui.component.StarIcon
 import org.forumidea.free.ui.component.StatGrid
 import org.forumidea.free.util.compressAvatar
 import org.forumidea.free.util.daysSince
@@ -309,35 +310,44 @@ fun ProfileStatsGrid(page: UserPage, createdAt: Long, modifier: Modifier = Modif
 // ── 分段控件（Miuix TabRow）────────────────────────────────────────
 
 @Composable
-private fun SegmentBar(
-    tabs: List<String>,
+private fun ProfileIconTabs(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MiuixTheme.colorScheme
+    val icons = listOf(MiuixIcons.Notes, MiuixIcons.Messages, StarIcon, MiuixIcons.Favorites)
+    val labels = listOf("我的帖子", "我的评论", "我的收藏", "我的点赞")
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 24.dp,
         insideMargin = PaddingValues(4.dp),
         colors = CardDefaults.defaultColors(color = cs.surfaceContainer),
     ) {
-        TabRow(
-            tabs = tabs,
-            selectedTabIndex = selected,
-            onTabSelected = onSelect,
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            colors = TabRowDefaults.tabRowColors(
-                backgroundColor = Color.Transparent,
-                contentColor = cs.onSurfaceVariantSummary,
-                selectedBackgroundColor = cs.primary,
-                selectedContentColor = cs.onPrimary,
-            ),
-            minWidth = 100.dp,
-            height = 40.dp,
-            cornerRadius = 20.dp,
-            itemSpacing = 4.dp,
-        )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            icons.forEachIndexed { i, icon ->
+                val active = selected == i
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (active) cs.primary else Color.Transparent)
+                        .clickable { onSelect(i) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = labels[i],
+                        tint = if (active) cs.onPrimary else cs.onSurfaceVariantSummary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -456,6 +466,7 @@ fun ProfileScreen(
     var posts by remember { mutableStateOf<List<Post>>(emptyList()) }
     var comments by remember { mutableStateOf<List<UserComment>>(emptyList()) }
     var favorites by remember { mutableStateOf<List<Post>>(emptyList()) }
+    var liked by remember { mutableStateOf<List<Post>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -481,6 +492,7 @@ fun ProfileScreen(
             posts = Api.posts(author = me.uuid, limit = 50)
             comments = Api.userComments(me.uuid)
             favorites = runCatching { Api.favorites() }.getOrDefault(emptyList())
+            liked = runCatching { Api.likes() }.getOrDefault(emptyList())
         } catch (e: ApiException) {
             error = e.message ?: "加载失败"
         } catch (e: Exception) {
@@ -535,7 +547,7 @@ fun ProfileScreen(
                 }
             }
             item(key = "segment") {
-                SegmentBar(tabs = listOf("我的帖子", "我的评论", "我的收藏"), selected = seg, onSelect = { seg = it })
+                ProfileIconTabs(selected = seg, onSelect = { seg = it })
             }
             when {
                 loading -> items(2, key = { "sk_$it" }) { PostSkeleton() }
@@ -582,13 +594,30 @@ fun ProfileScreen(
                         }
                     }
                 }
-                else -> {
+                seg == 2 -> {
                     if (favorites.isEmpty()) {
                         item(key = "fav_empty") {
                             EmptyState(icon = MiuixIcons.Favorites, title = "还没有收藏")
                         }
                     } else {
                         items(favorites, key = { it.id }) { post ->
+                            PostCard(
+                                post = post,
+                                onClick = { onOpenPost(post.id) },
+                                onOpenUser = {},
+                                onOpenTag = {},
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    if (liked.isEmpty()) {
+                        item(key = "like_empty") {
+                            EmptyState(icon = MiuixIcons.Favorites, title = "还没有点赞")
+                        }
+                    } else {
+                        items(liked, key = { it.id }) { post ->
                             PostCard(
                                 post = post,
                                 onClick = { onOpenPost(post.id) },

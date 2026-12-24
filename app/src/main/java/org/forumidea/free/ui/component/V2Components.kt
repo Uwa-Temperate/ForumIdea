@@ -189,7 +189,6 @@ fun AppUpdateDialog(
         show = true,
         title = "发现新版本 ${info.versionName}",
         summary = info.note.ifBlank { null },
-        largeScreen = true,
         onDismissRequest = { if (!busy) onDismiss() },
     ) {
         Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {

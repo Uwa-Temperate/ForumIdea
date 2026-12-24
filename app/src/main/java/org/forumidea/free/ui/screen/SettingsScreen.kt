@@ -383,7 +383,7 @@ fun SettingsScreen(
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "版本 2.1.4",
+                                        text = "版本 3.0.0",
                                         color = cs.primary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -414,7 +414,7 @@ fun SettingsScreen(
                         HorizontalDivider(color = cs.primary.copy(alpha = 0.12f))
                         BasicComponent(
                             title = "检查更新",
-                            summary = "当前版本 2.1.4",
+                            summary = "当前版本 3.0.0",
                             titleColor = BasicComponentDefaults.titleColor(color = cs.primary),
                             onClick = onCheckUpdate,
                             endActions = {

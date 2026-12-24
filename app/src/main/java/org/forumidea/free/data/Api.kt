@@ -319,6 +319,8 @@ object Api {
 
     suspend fun favorites(): List<Post> = listOfPosts(call("GET", "/api/v2/favorites").optJSONArray("posts"))
 
+    suspend fun likes(): List<Post> = listOfPosts(call("GET", "/api/v2/likes").optJSONArray("posts"))
+
     suspend fun submitFeedback(kind: String, targetType: String, targetId: String, targetUuid: String, content: String) {
         call("POST", "/api/v2/feedback", JSONObject().put("kind", kind).put("targetType", targetType).put("targetId", targetId).put("targetUuid", targetUuid).put("content", content))
     }

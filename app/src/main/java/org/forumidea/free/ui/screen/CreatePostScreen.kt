@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -453,7 +455,7 @@ fun CreatePostScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = fieldColors,
                                 cornerRadius = 16.dp,
-                                label = "标题（可选，最多 80 字）",
+                                label = "标题",
                                 useLabelAsPlaceholder = true,
                                 singleLine = true,
                             )
@@ -464,7 +466,7 @@ fun CreatePostScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = fieldColors,
                                 cornerRadius = 16.dp,
-                                label = "正文（可选）",
+                                label = "正文",
                                 useLabelAsPlaceholder = true,
                                 minLines = 5,
                                 maxLines = 10,
@@ -684,9 +686,10 @@ fun CreatePostScreen(
                                 Spacer(Modifier.height(12.dp))
                                 Text("已有标签 · 点一下添加", color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                                 Spacer(Modifier.height(8.dp))
-                                FlowRow(
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     suggestions.forEach { tag ->
                                         TagPill(text = tag.name, onClick = { addTag(tag.name) })
