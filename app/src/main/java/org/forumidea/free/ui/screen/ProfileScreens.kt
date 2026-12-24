@@ -68,11 +68,13 @@ import org.forumidea.free.data.Post
 import org.forumidea.free.data.User
 import org.forumidea.free.data.UserComment
 import org.forumidea.free.data.UserPage
+import org.forumidea.free.ui.component.ConfirmDialog
 import org.forumidea.free.ui.component.CreatorBadge
 import org.forumidea.free.ui.component.EmptyState
 import org.forumidea.free.ui.component.ErrorBox
 import org.forumidea.free.ui.component.ForumAvatar
 import org.forumidea.free.ui.component.LoadingBox
+import org.forumidea.free.ui.component.MarkdownText
 import org.forumidea.free.ui.component.NameWithBadge
 import org.forumidea.free.ui.component.PostCard
 import org.forumidea.free.ui.component.PostSkeleton
@@ -102,6 +104,7 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.Edit
@@ -201,14 +204,24 @@ fun ProfileHeroCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = user.bio.ifBlank { "还没有写个人简介" },
-                        color = if (user.bio.isBlank()) cs.onSurfaceVariantSummary else cs.onSurfaceSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (user.bio.isBlank()) {
+                        Text(
+                            text = "还没有写个人简介",
+                            color = cs.onSurfaceVariantSummary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        MarkdownText(
+                            text = user.bio,
+                            color = cs.onSurfaceSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            maxLines = 3,
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
                     MetaLine(MiuixIcons.Timer, "注册于 ${formatDate(user.createdAt).take(10)}")
                 }
@@ -774,6 +787,9 @@ fun UserProfileScreen(
     var following by remember { mutableStateOf(false) }
     var followers by remember { mutableIntStateOf(0) }
     var mutual by remember { mutableStateOf(false) }
+    var blocked by remember { mutableStateOf(false) }
+    var showBlockConfirm by remember { mutableStateOf(false) }
+    var blockBusy by remember { mutableStateOf(false) }
     var followBusy by remember { mutableStateOf(false) }
     var dmBusy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
@@ -801,6 +817,7 @@ fun UserProfileScreen(
             following = p.isFollowing
             followers = p.followers
             mutual = p.mutual
+            blocked = p.isBlocked
             posts = if (p.user.banned) emptyList() else Api.posts(author = userUuid, limit = 50)
         } catch (e: ApiException) {
             error = e.message ?: "加载失败"
@@ -896,7 +913,7 @@ fun UserProfileScreen(
                                                 dmBusy = false
                                             }
                                         },
-                                        enabled = !dmBusy,
+                                        enabled = !dmBusy && !blocked,
                                         modifier = Modifier.weight(1f).height(42.dp),
                                         cornerRadius = 50.dp,
                                         insideMargin = PaddingValues(0.dp),
@@ -905,6 +922,39 @@ fun UserProfileScreen(
                                         Icon(MiuixIcons.Messages, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("私信", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(CircleShape)
+                                            .background(if (blocked) cs.errorContainer else cs.secondaryContainer)
+                                            .clickable(enabled = !blockBusy) {
+                                                if (blocked) {
+                                                    if (blockBusy) return@clickable
+                                                    blockBusy = true
+                                                    scope.launch {
+                                                        try {
+                                                            val b = Api.toggleBlock(p.user.uuid, false)
+                                                            blocked = b
+                                                            toast("已取消拉黑")
+                                                            reload++
+                                                        } catch (e: Exception) {
+                                                            toast(e.message ?: "操作失败")
+                                                        }
+                                                        blockBusy = false
+                                                    }
+                                                } else {
+                                                    showBlockConfirm = true
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Blocklist,
+                                            contentDescription = if (blocked) "取消拉黑" else "拉黑",
+                                            tint = if (blocked) cs.error else cs.onSurfaceVariantSummary,
+                                            modifier = Modifier.size(19.dp),
+                                        )
                                     }
                                 }
                             }
@@ -961,6 +1011,35 @@ fun UserProfileScreen(
             }
         }
     }
+
+    val blockPage = page
+    ConfirmDialog(
+        show = showBlockConfirm && blockPage != null,
+        title = "拉黑 @${blockPage?.user?.uid.orEmpty()}",
+        summary = "拉黑后将解除互相关注，对方无法私信或关注你，你也无法私信对方。可随时取消拉黑。",
+        confirmText = "拉黑",
+        danger = true,
+        onDismiss = { showBlockConfirm = false },
+        onConfirm = {
+            showBlockConfirm = false
+            val target = blockPage ?: return@ConfirmDialog
+            if (blockBusy) return@ConfirmDialog
+            blockBusy = true
+            scope.launch {
+                try {
+                    val b = Api.toggleBlock(target.user.uuid, true)
+                    blocked = b
+                    following = false
+                    mutual = false
+                    toast("已拉黑")
+                    reload++
+                } catch (e: Exception) {
+                    toast(e.message ?: "操作失败")
+                }
+                blockBusy = false
+            }
+        },
+    )
 
     preview?.let { pv ->
         GroupPreviewDialog(

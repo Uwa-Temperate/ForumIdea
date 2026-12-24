@@ -9,7 +9,15 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -54,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +84,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -107,6 +118,7 @@ import org.forumidea.free.data.Attachment
 import org.forumidea.free.data.ChatMessage
 import org.forumidea.free.data.ConversationSummary
 import org.forumidea.free.data.NotificationItem
+import org.forumidea.free.data.PersonItem
 import org.forumidea.free.data.Sticker
 import org.forumidea.free.data.User
 import org.forumidea.free.ui.component.AudioPlayerCard
@@ -118,6 +130,8 @@ import org.forumidea.free.ui.component.ErrorBox
 import org.forumidea.free.ui.component.ForumAvatar
 import org.forumidea.free.ui.component.ImageViewer
 import org.forumidea.free.ui.component.LoadingBox
+import org.forumidea.free.ui.component.MarkdownText
+import org.forumidea.free.ui.component.MentionText
 import org.forumidea.free.util.AudioRecorder
 import org.forumidea.free.util.RECORD_MAX_SECONDS
 import org.forumidea.free.util.audioAttachmentFromFile
@@ -168,6 +182,10 @@ import top.yukonga.miuix.kmp.icon.extended.File
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Lock
 import top.yukonga.miuix.kmp.icon.extended.Messages
+import top.yukonga.miuix.kmp.icon.extended.MicSlash
+import top.yukonga.miuix.kmp.icon.extended.Pin
+import top.yukonga.miuix.kmp.icon.extended.Unpin
+import top.yukonga.miuix.kmp.icon.extended.VolumeOff
 import top.yukonga.miuix.kmp.icon.extended.Mic
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Notes
@@ -351,7 +369,6 @@ fun MessagesScreen(
     var gBio by remember { mutableStateOf("") }
     var gAvatar by remember { mutableStateOf("") }
     var gBusy by remember { mutableStateOf(false) }
-    var gAllUsers by remember { mutableStateOf(false) }
     val loggedIn = app.me != null
 
     LaunchedEffect(loggedIn, reload, app.refreshTick) {
@@ -398,7 +415,6 @@ fun MessagesScreen(
         gName = ""
         gBio = ""
         gAvatar = ""
-        gAllUsers = false
         showNewGroup = true
     }
 
@@ -453,14 +469,26 @@ fun MessagesScreen(
                     } else {
                         item(key = "conv_list") {
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().animateContentSize(),
                                 cornerRadius = 24.dp,
                                 insideMargin = PaddingValues(0.dp),
                                 colors = CardDefaults.defaultColors(color = cs.surfaceContainer),
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
                                     convs.forEachIndexed { i, c ->
-                                        ConversationRow(c = c, onClick = { onOpenChat(c.id) })
+                                        key(c.id) {
+                                            ConversationRow(
+                                                c = c,
+                                                onClick = { onOpenChat(c.id) },
+                                                onTogglePin = {
+                                                    scope.launch {
+                                                        runCatching { Api.togglePinConversation(c.id) }
+                                                            .onSuccess { reload++ }
+                                                            .onFailure { Toast.makeText(ctx, it.message ?: "操作失败", Toast.LENGTH_SHORT).show() }
+                                                    }
+                                                },
+                                            )
+                                        }
                                         if (i != convs.lastIndex) RowDivider(start = 76.dp)
                                     }
                                 }
@@ -493,6 +521,7 @@ fun MessagesScreen(
                                                 "user" -> if (n.linkId.isNotBlank()) onOpenUser(n.linkId)
                                                 "group" -> if (n.linkId.isNotBlank()) onOpenChat(n.linkId)
                                                 "group_join" -> if (n.linkId.isNotBlank()) onOpenGroupEdit(n.linkId)
+                                                "chat" -> if (n.linkId.isNotBlank()) onOpenChat(n.linkId)
                                                 "admin" -> onOpenCreator()
                                                 else -> if (n.actorUuid.isNotBlank()) onOpenUser(n.actorUuid)
                                             }
@@ -562,18 +591,6 @@ fun MessagesScreen(
                 TextField(value = gName, onValueChange = { if (it.length <= 30) gName = it }, modifier = Modifier.fillMaxWidth(), label = "群名称", useLabelAsPlaceholder = true, singleLine = true)
                 Spacer(Modifier.height(10.dp))
                 TextField(value = gBio, onValueChange = { if (it.length <= 200) gBio = it }, modifier = Modifier.fillMaxWidth(), label = "群简介（选填）", useLabelAsPlaceholder = true, minLines = 2, maxLines = 4)
-                if (app.me?.creator == true) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer).padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(MiuixIcons.Contacts, null, tint = cs.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("拉入全部用户", color = cs.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Switch(checked = gAllUsers, onCheckedChange = { if (!gBusy) gAllUsers = it })
-                    }
-                }
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = {
@@ -586,7 +603,7 @@ fun MessagesScreen(
                         gBusy = true
                         scope.launch {
                             try {
-                                val c = Api.createGroup(n, gBio.trim(), gAvatar, gAllUsers)
+                                val c = Api.createGroup(n, gBio.trim(), gAvatar)
                                 showNewGroup = false
                                 reload++
                                 onOpenChat(c.id)
@@ -668,11 +685,11 @@ private fun RowDivider(start: Dp = 0.dp) {
 }
 
 @Composable
-private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit) {
+private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit, onTogglePin: () -> Unit = {}) {
     val cs = MiuixTheme.colorScheme
     val displayName = c.name.ifBlank { c.peer?.name ?: if (c.isGroup) "群聊" else "用户" }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -712,6 +729,13 @@ private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (c.pinned) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier.heightIn(min = 16.dp).clip(RoundedCornerShape(8.dp)).background(cs.tertiaryContainer).padding(horizontal = 5.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("置顶", color = cs.primary, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold) }
+                }
                 if (c.lastTime > 0) {
                     Spacer(Modifier.width(8.dp))
                     Text(timeAgo(c.lastTime), color = cs.onSurfaceVariantSummary, fontSize = 11.sp)
@@ -725,6 +749,21 @@ private fun ConversationRow(c: ConversationSummary, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (c.pinned) cs.tertiaryContainer else Color.Transparent)
+                .clickable(onClick = onTogglePin),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (c.pinned) MiuixIcons.Unpin else MiuixIcons.Pin,
+                contentDescription = if (c.pinned) "取消置顶" else "置顶",
+                tint = if (c.pinned) cs.primary else cs.onSurfaceVariantSummary,
+                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -746,6 +785,7 @@ private fun NotificationRow(n: NotificationItem, onClick: () -> Unit) {
                     "relay" -> MiuixIcons.ReplyAll
                     "group" -> MiuixIcons.ContactsCircle
                     "admin" -> MiuixIcons.Report
+                    "mention" -> MiuixIcons.Messages
                     "system" -> MiuixIcons.Info
                     else -> MiuixIcons.Messages
                 }
@@ -787,7 +827,7 @@ private fun AnnouncementRow(a: Announcement) {
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(a.content, color = cs.onSurface, fontSize = 14.sp, lineHeight = 21.sp)
+            MarkdownText(text = a.content, color = cs.onSurface, fontSize = 14.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(4.dp))
             Text(formatDate(a.createdAt), color = cs.onSurfaceVariantSummary, fontSize = 11.sp)
         }
@@ -900,6 +940,9 @@ fun ChatScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionBusy by remember { mutableStateOf(false) }
     var xmasRain by remember { mutableStateOf(false) }
+    var freshIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showMention by remember { mutableStateOf(false) }
+    var mentionUid by remember { mutableStateOf("") }
 
     // 彩蛋：消息里出现「圣诞快乐」时，飘落 ❄️🎁🎄 持续 2 秒（每条消息只触发一次）
     LaunchedEffect(messages) {
@@ -977,6 +1020,7 @@ fun ChatScreen(
         scope.launch {
             try {
                 val m = Api.sendMessage(convId, kind, content, outMeta)
+                freshIds = freshIds + m.id
                 messages = messages + m
                 if (q != null) {
                     quoteMsg = null
@@ -1342,7 +1386,11 @@ fun ChatScreen(
                                     Text("未互关 · 可先发一条", color = cs.onSurfaceVariantSummary, fontSize = 10.5.sp)
                                 }
                             }
-                            if (showPanel && !sending) {
+                            AnimatedVisibility(
+                                visible = showPanel && !sending,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1359,6 +1407,11 @@ fun ChatScreen(
                                         showPanel = false
                                         beginVoice()
                                     }) { Icon(MiuixIcons.Mic, null, tint = cs.primary, modifier = Modifier.size(23.dp)) }
+                                    IconTile(label = "艾特", onClick = {
+                                        showPanel = false
+                                        mentionUid = ""
+                                        showMention = true
+                                    }) { Text("@", color = cs.primary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                                 }
                             }
                             quoteMsg?.let { q ->
@@ -1593,37 +1646,46 @@ fun ChatScreen(
                                 isGroup -> m.senderCreator || memberMap[m.senderUuid]?.creator == true
                                 else -> conv?.peer?.creator == true
                             }
-                            MessageBubble(
-                                m = m,
-                                mine = mine,
-                                isGroup = isGroup,
-                                showAvatar = !sameRun,
-                                showName = isGroup && !sameRun,
-                                avatar = avatar,
-                                name = name,
-                                creator = creator,
-                                selecting = selecting,
-                                selected = m.id in selectedIds,
-                                onTap = {
-                                    if (selecting) {
-                                        toggleSelect(m.id)
-                                    } else {
-                                        when (m.kind) {
-                                            "image" -> preview = Triple(m.content, m.senderUid, true)
-                                            "sticker" -> preview = Triple(m.content, m.senderUid, false)
-                                            "file" -> saveFile(m)
-                                            else -> {}
+                            val canDelete = !isGroup || mine || conv?.ownerUuid == myUuid
+                            SwipeToDeleteBox(
+                                enabled = canDelete && !selecting,
+                                modifier = Modifier.fillMaxWidth().animateItem(),
+                                onDelete = { deleteOne(m) },
+                            ) {
+                                MessageBubble(
+                                    m = m,
+                                    mine = mine,
+                                    isGroup = isGroup,
+                                    showAvatar = !sameRun,
+                                    showName = isGroup && !sameRun,
+                                    avatar = avatar,
+                                    name = name,
+                                    creator = creator,
+                                    selecting = selecting,
+                                    selected = m.id in selectedIds,
+                                    animateIn = m.id in freshIds,
+                                    onAnimated = { freshIds = freshIds - m.id },
+                                    onTap = {
+                                        if (selecting) {
+                                            toggleSelect(m.id)
+                                        } else {
+                                            when (m.kind) {
+                                                "image" -> preview = Triple(m.content, m.senderUid, true)
+                                                "sticker" -> preview = Triple(m.content, m.senderUid, false)
+                                                "file" -> saveFile(m)
+                                                else -> {}
+                                            }
                                         }
-                                    }
-                                },
-                                onLongPress = { rect ->
-                                    if (selecting) toggleSelect(m.id) else {
-                                        menuMsg = m
-                                        menuAnchor = rect
-                                    }
-                                },
-                                onAvatarClick = if (!selecting && isGroup && !mine) ({ onOpenUser(m.senderUuid) }) else null,
-                            )
+                                    },
+                                    onLongPress = { rect ->
+                                        if (selecting) toggleSelect(m.id) else {
+                                            menuMsg = m
+                                            menuAnchor = rect
+                                        }
+                                    },
+                                    onAvatarClick = if (!selecting && isGroup && !mine) ({ onOpenUser(m.senderUuid) }) else null,
+                                )
+                            }
                         }
                     }
                 }
@@ -1680,6 +1742,101 @@ fun ChatScreen(
             send("sticker", st.data, JSONObject().put("name", st.name).put("stickerId", st.id))
         },
     )
+
+    if (showMention) {
+        OverlayDialog(
+            show = true,
+            title = "艾特用户",
+            summary = "输入对方 UID，在消息中 @ 对方",
+            onDismissRequest = { showMention = false },
+        ) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                TextField(
+                    value = mentionUid,
+                    onValueChange = { mentionUid = it.trim().take(20) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "对方 UID",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(text = "取消", onClick = { showMention = false }, modifier = Modifier.weight(1f))
+                    Button(
+                        onClick = {
+                            val u = mentionUid.trim().removePrefix("@")
+                            if (u.isNotEmpty()) {
+                                text = (text.trimEnd() + " @" + u + " ").trimStart()
+                                showMention = false
+                                mentionUid = ""
+                            }
+                        },
+                        enabled = mentionUid.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text("艾特") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwipeToDeleteBox(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val threshold = with(density) { 64.dp.toPx() }
+    val maxDrag = with(density) { 92.dp.toPx() }
+    val offsetX = remember { Animatable(0f) }
+    Box(modifier.fillMaxWidth()) {
+        if (offsetX.value < -2f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(cs.error.copy(alpha = (offsetX.value / -maxDrag).coerceIn(0f, 1f) * 0.92f)),
+            )
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 22.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(MiuixIcons.Delete, "删除", tint = cs.onError, modifier = Modifier.size(20.dp))
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offsetX.value }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                if (offsetX.value <= -threshold) {
+                                    offsetX.animateTo(-280f, tween(130))
+                                    onDelete()
+                                    delay(450)
+                                    offsetX.animateTo(0f, tween(160))
+                                } else {
+                                    offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                                }
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (offsetX.value + dragAmount).coerceIn(-maxDrag, 0f)
+                            scope.launch { offsetX.snapTo(next) }
+                        },
+                    )
+                },
+        ) { content() }
+    }
 }
 
 @Composable
@@ -1879,12 +2036,21 @@ private fun MessageBubble(
     creator: Boolean,
     selecting: Boolean,
     selected: Boolean,
+    animateIn: Boolean = false,
+    onAnimated: () -> Unit = {},
     onTap: () -> Unit,
     onLongPress: (Rect) -> Unit,
     onAvatarClick: (() -> Unit)?,
 ) {
     var bubbleRect by remember { mutableStateOf(Rect.Zero) }
     val cs = MiuixTheme.colorScheme
+    val appear = remember { Animatable(if (animateIn) 0f else 1f) }
+    LaunchedEffect(animateIn) {
+        if (animateIn) {
+            appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+            onAnimated()
+        }
+    }
     val shape = RoundedCornerShape(
         topStart = 18.dp,
         topEnd = 18.dp,
@@ -1900,6 +2066,15 @@ private fun MessageBubble(
             .onGloballyPositioned { bubbleRect = it.boundsInRoot() }
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) cs.primary.copy(alpha = 0.10f) else Color.Transparent)
+            .graphicsLayer {
+                if (animateIn) {
+                    val p = appear.value
+                    alpha = p.coerceIn(0f, 1f)
+                    val s = 0.72f + 0.28f * p
+                    scaleX = s
+                    scaleY = s
+                }
+            }
             .combinedClickable(onClick = onTap, onLongClick = { onLongPress(bubbleRect) })
             .padding(vertical = 3.dp),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -2016,7 +2191,7 @@ private fun MessageBubble(
                         .background(bg)
                         .padding(horizontal = 13.dp, vertical = 9.dp),
                 ) {
-                    Text(m.content, color = fg, fontSize = 15.sp, lineHeight = 22.sp)
+                    MentionText(text = m.content, color = fg, fontSize = 15.sp, lineHeight = 22.sp)
                 }
             }
         }
@@ -2065,7 +2240,7 @@ private fun GroupAnnouncementTab(conv: ConversationSummary, isOwner: Boolean, on
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(conv.announcement, color = cs.onSurface, fontSize = 15.sp, lineHeight = 23.sp)
+                    MarkdownText(text = conv.announcement, color = cs.onSurface, fontSize = 15.sp, lineHeight = 23.sp)
                 }
             }
         }
@@ -2148,6 +2323,7 @@ private fun IconTile(
 
 // ── 群聊信息 / 资料（QQ 的成员宫格 + 资料行，抖音式图标化）────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GroupEditScreen(
     app: AppState,
@@ -2155,6 +2331,7 @@ fun GroupEditScreen(
     onBack: () -> Unit,
     onDone: () -> Unit,
     onOpenUser: (String) -> Unit,
+    onDissolved: () -> Unit = onDone,
 ) {
     val cs = MiuixTheme.colorScheme
     val ctx = LocalContext.current
@@ -2176,8 +2353,16 @@ fun GroupEditScreen(
     var editField by remember { mutableStateOf<GroupField?>(null) }
     var pendingRemove by remember { mutableStateOf<User?>(null) }
     var showAdd by remember { mutableStateOf(false) }
-    var addUid by remember { mutableStateOf("") }
     var addBusy by remember { mutableStateOf(false) }
+    var addPeople by remember { mutableStateOf<List<PersonItem>>(emptyList()) }
+    var addPeopleLoading by remember { mutableStateOf(false) }
+    var addPeopleQuery by remember { mutableStateOf("") }
+    var inviteAllBusy by remember { mutableStateOf(false) }
+    var mutes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var memberMenu by remember { mutableStateOf<User?>(null) }
+    var muteTarget by remember { mutableStateOf<User?>(null) }
+    var confirmDissolve by remember { mutableStateOf(false) }
+    var dissolving by remember { mutableStateOf(false) }
     var viewText by remember { mutableStateOf<Pair<String, String>?>(null) }
     var mediaMode by remember { mutableIntStateOf(-1) }
     var mediaLoading by remember { mutableStateOf(false) }
@@ -2206,6 +2391,7 @@ fun GroupEditScreen(
             val (owner, list) = Api.groupMembers(convId)
             ownerUuid = owner
             members = list
+            runCatching { Api.groupMutes(convId) }.onSuccess { mutes = it }
         } catch (e: Exception) {
             error = e.message ?: "加载失败"
         }
@@ -2285,10 +2471,54 @@ fun GroupEditScreen(
                 runCatching { Api.removeGroupMember(convId, u.uuid) }
                 .onSuccess {
                     members = members.filter { it.uuid != u.uuid }
+                    mutes = mutes - u.uuid
                     pendingRemove = null
                     app.bumpRefresh()
                 }
                 .onFailure { toast(it.message ?: "移出失败") }
+        }
+    }
+
+    fun isMuted(u: User): Boolean {
+        if (!mutes.containsKey(u.uuid)) return false
+        val until = mutes[u.uuid] ?: 0L
+        return until == 0L || until > System.currentTimeMillis()
+    }
+
+    fun muteMember(u: User, minutes: Int) {
+        scope.launch {
+            try {
+                Api.muteGroupMember(convId, u.uuid, minutes)
+                val until = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
+                mutes = mutes + (u.uuid to until)
+                muteTarget = null
+                toast(if (minutes > 0) "已禁言 ${u.name}" else "已永久禁言 ${u.name}")
+            } catch (e: Exception) {
+                toast(e.message ?: "禁言失败")
+            }
+        }
+    }
+
+    fun unmuteMember(u: User) {
+        scope.launch {
+            try {
+                Api.unmuteGroupMember(convId, u.uuid)
+                mutes = mutes - u.uuid
+                muteTarget = null
+                memberMenu = null
+                toast("已解除禁言")
+            } catch (e: Exception) {
+                toast(e.message ?: "操作失败")
+            }
+        }
+    }
+
+    LaunchedEffect(showAdd) {
+        if (showAdd) {
+            addPeopleQuery = ""
+            addPeopleLoading = true
+            runCatching { Api.people() }.onSuccess { addPeople = it }
+            addPeopleLoading = false
         }
     }
 
@@ -2410,8 +2640,8 @@ fun GroupEditScreen(
                                 Text("${members.size}", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.weight(1f))
                                 if (isOwner) {
-                                    IconButton(onClick = { addUid = ""; showAdd = true }, modifier = Modifier.size(32.dp)) {
-                                        Icon(MiuixIcons.AddCircle, "拉人进群", tint = cs.primary, modifier = Modifier.size(21.dp))
+                                    IconButton(onClick = { showAdd = true }, modifier = Modifier.size(32.dp)) {
+                                        Icon(MiuixIcons.AddCircle, "邀请用户", tint = cs.primary, modifier = Modifier.size(21.dp))
                                     }
                                 }
                             }
@@ -2423,7 +2653,10 @@ fun GroupEditScreen(
                                     row.forEach { u ->
                                         Box(Modifier.weight(1f)) {
                                             Column(
-                                                modifier = Modifier.fillMaxWidth().clickable { onOpenUser(u.uuid) },
+                                                modifier = Modifier.fillMaxWidth().combinedClickable(
+                                                    onClick = { onOpenUser(u.uuid) },
+                                                    onLongClick = { if (isOwner && u.uuid != me?.uuid) memberMenu = u },
+                                                ),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
                                                 Box {
@@ -2433,6 +2666,19 @@ fun GroupEditScreen(
                                                         size = 46.dp,
                                                         modifier = if (u.uuid == ownerUuid) Modifier.border(1.5.dp, cs.primary, CircleShape) else Modifier,
                                                     )
+                                                    if (isMuted(u)) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopStart)
+                                                                .offset(x = (-3).dp, y = (-3).dp)
+                                                                .size(16.dp)
+                                                                .clip(CircleShape)
+                                                                .background(cs.error),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            Icon(MiuixIcons.MicSlash, "已禁言", tint = cs.onError, modifier = Modifier.size(10.dp))
+                                                        }
+                                                    }
                                                     if (isOwner && u.uuid != me?.uuid) {
                                                         Box(
                                                             modifier = Modifier
@@ -2644,6 +2890,25 @@ fun GroupEditScreen(
                         }
                     }
                 }
+
+                if (isOwner) {
+                    item(key = "dissolve") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(cs.errorContainer)
+                                .clickable(enabled = !dissolving) { confirmDissolve = true }
+                                .padding(vertical = 13.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(MiuixIcons.Delete, null, tint = cs.error, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("解散群聊", color = cs.error, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -2686,48 +2951,120 @@ fun GroupEditScreen(
     }
 
     if (showAdd) {
+        val creator = app.me?.creator == true
+        val query = addPeopleQuery.trim()
+        val candidates = addPeople.filter { p ->
+            val u = p.user
+            !u.banned && members.none { it.uuid == u.uuid } &&
+                (creator || p.mutual) &&
+                (query.isBlank() || u.name.contains(query, true) || u.uid.contains(query, true))
+        }
         OverlayDialog(
             show = true,
-            title = "拉人进群",
-            onDismissRequest = { if (!addBusy) showAdd = false },
+            title = "邀请用户",
+            onDismissRequest = { if (!addBusy && !inviteAllBusy) showAdd = false },
         ) {
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                if (creator) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cs.tertiaryContainer)
+                            .clickable(enabled = !inviteAllBusy && !addBusy) {
+                                inviteAllBusy = true
+                                scope.launch {
+                                    try {
+                                        val n = Api.inviteAllToGroup(convId)
+                                        toast(if (n > 0) "已邀请 $n 位用户" else "所有用户都已在群里")
+                                        app.bumpRefresh()
+                                        inviteAllBusy = false
+                                        showAdd = false
+                                        reload++
+                                    } catch (e: Exception) {
+                                        toast(e.message ?: "邀请失败")
+                                        inviteAllBusy = false
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(MiuixIcons.Contacts, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("邀请全部用户", color = cs.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (inviteAllBusy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(MiuixIcons.AddCircle, "邀请全部", tint = cs.primary, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
                 TextField(
-                    value = addUid,
-                    onValueChange = { addUid = it.trim() },
+                    value = addPeopleQuery,
+                    onValueChange = { if (it.length <= 30) addPeopleQuery = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = "互关好友 UID",
+                    label = "搜索昵称 / UID",
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                 )
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        if (addBusy) return@Button
-                        val t = addUid.trim()
-                        if (t.isEmpty()) return@Button
-                        addBusy = true
-                        scope.launch {
-                            try {
-                                Api.addGroupMember(convId, t)
-                                addUid = ""
-                                showAdd = false
-                                app.bumpRefresh()
-                                reload++
-                            } catch (e: Exception) {
-                                toast(e.message ?: "拉人失败")
+                Spacer(Modifier.height(10.dp))
+                when {
+                    addPeopleLoading -> LoadingBox(Modifier.padding(vertical = 24.dp))
+                    candidates.isEmpty() -> Text(
+                        text = if (creator) "没有可邀请的用户" else "没有可邀请的互关好友",
+                        color = cs.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    )
+                    else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(candidates, key = { it.user.uuid }) { p ->
+                            val u = p.user
+                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ForumAvatar(avatar = u.avatar, name = u.name, size = 38.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = u.name.ifBlank { "用户" },
+                                            color = cs.onSurface,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (u.creator) {
+                                            Spacer(Modifier.width(4.dp))
+                                            CreatorBadge(13.dp)
+                                        }
+                                    }
+                                    Text("@" + u.uid, color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp, maxLines = 1)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(cs.tertiaryContainer)
+                                        .clickable(enabled = !addBusy) {
+                                            if (addBusy) return@clickable
+                                            addBusy = true
+                                            scope.launch {
+                                                try {
+                                                    Api.addGroupMember(convId, u.uuid)
+                                                    toast("已邀请 ${u.name}")
+                                                    app.bumpRefresh()
+                                                    reload++
+                                                } catch (e: Exception) {
+                                                    toast(e.message ?: "邀请失败")
+                                                }
+                                                addBusy = false
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(MiuixIcons.Add, "邀请", tint = cs.primary, modifier = Modifier.size(17.dp)) }
                             }
-                            addBusy = false
                         }
-                    },
-                    enabled = !addBusy && addUid.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    if (addBusy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    else Icon(MiuixIcons.Add, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("拉入")
+                    }
                 }
             }
         }
@@ -2743,10 +3080,82 @@ fun GroupEditScreen(
         onConfirm = { pendingRemove?.let { removeMember(it) } },
     )
 
+    ConfirmDialog(
+        show = confirmDissolve,
+        title = "解散群聊",
+        summary = "解散后群聊、全部消息和成员关系都会被删除，无法恢复。确定要解散吗？",
+        confirmText = "解散",
+        danger = true,
+        onDismiss = { if (!dissolving) confirmDissolve = false },
+        onConfirm = {
+            if (dissolving) return@ConfirmDialog
+            dissolving = true
+            scope.launch {
+                try {
+                    Api.dissolveGroup(convId)
+                    dissolving = false
+                    confirmDissolve = false
+                    app.bumpRefresh()
+                    toast("群聊已解散")
+                    onDissolved()
+                } catch (e: Exception) {
+                    dissolving = false
+                    toast(e.message ?: "解散失败")
+                }
+            }
+        },
+    )
+
+    memberMenu?.let { u ->
+        OverlayDialog(
+            show = true,
+            title = u.name.ifBlank { "成员" },
+            summary = "@${u.uid}",
+            onDismissRequest = { memberMenu = null },
+        ) {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MemberActionRow(icon = MiuixIcons.MicSlash, label = "禁言", tint = cs.onSurface) {
+                    memberMenu = null
+                    muteTarget = u
+                }
+                if (isMuted(u)) {
+                    MemberActionRow(icon = MiuixIcons.Mic, label = "解除禁言", tint = cs.primary) { unmuteMember(u) }
+                }
+                MemberActionRow(icon = MiuixIcons.RemoveContact, label = "移出群聊", tint = cs.error) {
+                    memberMenu = null
+                    pendingRemove = u
+                }
+                MemberActionRow(icon = MiuixIcons.Contacts, label = "查看主页", tint = cs.onSurface) {
+                    memberMenu = null
+                    onOpenUser(u.uuid)
+                }
+            }
+        }
+    }
+
+    muteTarget?.let { u ->
+        OverlayDialog(
+            show = true,
+            title = "禁言 ${u.name}",
+            summary = "@${u.uid}",
+            onDismissRequest = { muteTarget = null },
+        ) {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MemberActionRow(icon = MiuixIcons.Mic, label = "10 分钟", tint = cs.onSurface) { muteMember(u, 10) }
+                MemberActionRow(icon = MiuixIcons.Mic, label = "1 小时", tint = cs.onSurface) { muteMember(u, 60) }
+                MemberActionRow(icon = MiuixIcons.Mic, label = "1 天", tint = cs.onSurface) { muteMember(u, 1440) }
+                MemberActionRow(icon = MiuixIcons.VolumeOff, label = "永久禁言", tint = cs.error) { muteMember(u, 0) }
+                if (isMuted(u)) {
+                    MemberActionRow(icon = MiuixIcons.Mic, label = "解除禁言", tint = cs.primary) { unmuteMember(u) }
+                }
+            }
+        }
+    }
+
     viewText?.let { (title, content) ->
         OverlayDialog(show = true, title = title, onDismissRequest = { viewText = null }) {
             Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Text(content, color = cs.onSurface, fontSize = 14.5.sp, lineHeight = 22.sp)
+                MarkdownText(text = content, color = cs.onSurface, fontSize = 14.5.sp, lineHeight = 22.sp)
             }
         }
     }
@@ -2764,6 +3173,24 @@ fun GroupEditScreen(
 
     preview?.let { (data, wm, allow) ->
         ImageViewer(dataUrl = data, watermark = wm, allowSave = allow) { preview = null }
+    }
+}
+
+@Composable
+private fun MemberActionRow(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    val cs = MiuixTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(cs.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

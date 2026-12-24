@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +43,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.forumidea.free.data.Api
 import org.forumidea.free.data.Injection
+import org.forumidea.free.util.downloadApk
+import org.forumidea.free.util.installApk
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.Button
@@ -69,6 +77,10 @@ fun InjectHost(
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val payload = injection.payload
+    if (payload.optString("layout") == "xmas_update") {
+        XmasUpdateDialog(payload = payload, onDismiss = onDismiss)
+        return
+    }
     val container = payload.optString("container", "dialog").ifBlank { "dialog" }
     val dismissible = payload.optBoolean("dismissible", true)
     val components = payload.optJSONArray("content") ?: payload.optJSONArray("components") ?: JSONArray()
@@ -293,6 +305,105 @@ fun InjectHost(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ChristmasSnapshot 群内快照专属更新弹窗（热注入 payload.layout = "xmas_update"）。
+ * payload：badge / version / title / summary / markdown / apkUrl / primaryText / secondaryText
+ */
+@Composable
+private fun XmasUpdateDialog(payload: JSONObject, onDismiss: () -> Unit) {
+    val cs = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val badge = payload.optString("badge", "群内快照")
+    val title = payload.optString("title", "ChristmasSnapshot")
+    val summary = payload.optString("summary")
+    val markdown = payload.optString("markdown").ifBlank { summary }
+    val apkUrl = payload.optString("apkUrl").ifBlank { Api.BASE + "/apk/forumidea.apk" }
+    val primaryText = payload.optString("primaryText", "立即更新")
+    val secondaryText = payload.optString("secondaryText", "稍后再说")
+    val scroll = rememberScrollState()
+
+    Dialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = !busy, dismissOnBackPress = !busy),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = cs.surface) {
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(22.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(cs.tertiaryContainer).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            Text(badge, color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text("v" + payload.optString("version", "ChristmasSnapshot"), color = cs.onSurfaceVariantSummary, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(title, color = cs.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    if (summary.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(summary, color = cs.onSurfaceVariantSummary, fontSize = 13.sp, lineHeight = 19.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = cs.surfaceContainer) {
+                        MarkdownText(
+                            text = markdown,
+                            color = cs.onSurface,
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        )
+                    }
+                    if (busy) {
+                        Spacer(Modifier.height(14.dp))
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(cs.secondaryVariant)) {
+                            Box(Modifier.fillMaxWidth(progress / 100f).fillMaxHeight().background(cs.primary))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("正在下载 $progress%", color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
+                    }
+                    if (error != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(error ?: "", color = cs.error, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(text = secondaryText, onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = {
+                                if (busy) return@Button
+                                busy = true
+                                progress = 0
+                                error = null
+                                scope.launch {
+                                    try {
+                                        val f = downloadApk(apkUrl, File(ctx.cacheDir, "update.apk")) { progress = it }
+                                        busy = false
+                                        installApk(ctx, f)
+                                    } catch (e: Exception) {
+                                        busy = false
+                                        error = e.message ?: "下载失败"
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1.15f),
+                            colors = ButtonDefaults.buttonColorsPrimary(),
+                        ) { Text(if (busy) "下载中…" else primaryText, fontWeight = FontWeight.SemiBold) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("仅推送给 SnapshotAPP 群成员，安装包与正式版共用同一渠道", color = cs.onSurfaceVariantSummary, fontSize = 10.5.sp, lineHeight = 15.sp)
                 }
             }
         }

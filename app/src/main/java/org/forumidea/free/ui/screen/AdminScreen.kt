@@ -48,11 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.forumidea.free.data.AdminInjection
+import org.forumidea.free.data.PersonItem
 import org.forumidea.free.data.Api
 import org.forumidea.free.data.AppState
 import org.forumidea.free.data.ReportItem
 import org.forumidea.free.ui.component.ActionChip
+import org.forumidea.free.ui.component.CreatorBadge
 import org.forumidea.free.ui.component.DataUrlImage
+import org.forumidea.free.ui.component.ForumAvatar
 import org.forumidea.free.ui.component.EmptyState
 import org.forumidea.free.ui.component.ErrorBox
 import org.forumidea.free.ui.component.LoadingBox
@@ -74,6 +77,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Info
@@ -92,6 +96,7 @@ private data class AdminTabItem(val label: String, val icon: ImageVector)
 private val ADMIN_TABS = listOf(
     AdminTabItem("受理", MiuixIcons.Report),
     AdminTabItem("封禁", MiuixIcons.Lock),
+    AdminTabItem("用户", MiuixIcons.Contacts),
     AdminTabItem("热注入", MiuixIcons.Promotions),
     AdminTabItem("版本", MiuixIcons.Update),
     AdminTabItem("捐赠", MiuixIcons.Favorites),
@@ -145,8 +150,9 @@ fun AdminScreen(app: AppState, onBack: () -> Unit) {
             when (tab) {
                 0 -> ReportsTab(app)
                 1 -> BanTab()
-                2 -> InjectionsTab()
-                3 -> VersionTab()
+                2 -> UsersTab()
+                3 -> InjectionsTab()
+                4 -> VersionTab()
                 else -> DonationTab()
             }
         }
@@ -554,6 +560,118 @@ private fun BanTab() {
                                 }
                             },
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── 用户列表 ─────────────────────────────────────────────────────────
+
+@Composable
+private fun UsersTab() {
+    val cs = MiuixTheme.colorScheme
+    var list by remember { mutableStateOf<List<PersonItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+
+    LaunchedEffect(reload) {
+        loading = list.isEmpty()
+        error = null
+        try {
+            list = Api.people()
+        } catch (e: Exception) {
+            error = e.message ?: "加载失败"
+        }
+        loading = false
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when {
+            loading -> LoadingBox(Modifier.padding(top = 30.dp))
+            error != null -> ErrorBox(message = error ?: "加载失败", onRetry = { reload++ })
+            else -> {
+                val q = query.trim()
+                val filtered = list.filter { q.isBlank() || it.user.name.contains(q, true) || it.user.uid.contains(q, true) }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "search") {
+                        TextField(
+                            value = query,
+                            onValueChange = { if (it.length <= 30) query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = "搜索昵称 / UID",
+                            useLabelAsPlaceholder = true,
+                            singleLine = true,
+                        )
+                    }
+                    item(key = "count") {
+                        Text("共 ${filtered.size} 位用户", color = cs.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    if (filtered.isEmpty()) {
+                        item(key = "empty") { EmptyState(icon = MiuixIcons.Contacts, title = "没有找到用户") }
+                    } else {
+                        items(filtered, key = { it.user.uuid }) { p ->
+                            val u = p.user
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 20.dp,
+                                insideMargin = PaddingValues(0.dp),
+                                colors = CardDefaults.defaultColors(color = cs.surfaceContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ForumAvatar(avatar = u.avatar, name = u.name, size = 42.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = u.name.ifBlank { "用户" },
+                                                color = cs.onSurface,
+                                                fontSize = 14.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            if (u.creator) {
+                                                Spacer(Modifier.width(4.dp))
+                                                CreatorBadge(14.dp)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = "@${u.uid} · 注册于 ${formatDate(u.createdAt).take(10)}",
+                                            color = cs.onSurfaceVariantSummary,
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (u.banned) {
+                                        Box(
+                                            modifier = Modifier.clip(RoundedCornerShape(50)).background(cs.errorContainer).padding(horizontal = 8.dp, vertical = 3.dp),
+                                        ) {
+                                            Text("已封禁", color = cs.error, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    } else if (!u.creator && p.mutual) {
+                                        Box(
+                                            modifier = Modifier.clip(RoundedCornerShape(50)).background(cs.tertiaryContainer).padding(horizontal = 8.dp, vertical = 3.dp),
+                                        ) {
+                                            Text("互关", color = cs.primary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

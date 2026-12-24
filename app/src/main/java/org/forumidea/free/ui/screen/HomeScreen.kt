@@ -74,6 +74,7 @@ import org.forumidea.free.data.Tag
 import org.forumidea.free.ui.component.AgeGateDialog
 import org.forumidea.free.ui.component.EmptyState
 import org.forumidea.free.ui.component.ErrorBox
+import org.forumidea.free.ui.component.MarkdownText
 import org.forumidea.free.ui.component.PostCard
 import org.forumidea.free.ui.component.PostSkeleton
 import org.forumidea.free.ui.component.StatGrid
@@ -804,14 +805,13 @@ private fun AnnouncementBanner(
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(
+                MarkdownText(
                     text = text,
                     color = cs.onSurface,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 20.sp,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (editable) {

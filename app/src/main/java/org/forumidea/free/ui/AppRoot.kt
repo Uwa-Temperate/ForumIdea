@@ -244,7 +244,7 @@ fun ForumApp(app: AppState) {
     }
     LaunchedEffect(app.booting, app.me?.uuid) {
         if (app.booting) return@LaunchedEffect
-        runCatching { Api.injections(app.me?.uuid ?: "") }.getOrNull()?.let { list ->
+        runCatching { Api.injections(app.me?.uuid ?: "", localVersionCode(ctx)) }.getOrNull()?.let { list ->
             injection = list.firstOrNull { it.id != app.seenInjectionId }
         }
     }
@@ -534,6 +534,7 @@ fun ForumApp(app: AppState) {
                         onBack = { pop() },
                         onDone = { pop() },
                         onOpenUser = { navigate(UserProfileKey(it)) },
+                        onDissolved = { pop(); pop() },
                     )
                 }
 

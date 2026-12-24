@@ -85,6 +85,8 @@ import org.forumidea.free.ui.component.ForumAvatar
 import org.forumidea.free.ui.component.ImageViewer
 import org.forumidea.free.ui.component.InputDialog
 import org.forumidea.free.ui.component.LoadingBox
+import org.forumidea.free.ui.component.MarkdownText
+import org.forumidea.free.ui.component.MentionText
 import org.forumidea.free.ui.component.NameWithBadge
 import org.forumidea.free.ui.component.PollCard
 import org.forumidea.free.ui.component.QuoteCard
@@ -163,6 +165,8 @@ fun PostDetailScreen(
     var showDeletePost by remember { mutableStateOf(false) }
     var commentToDelete by remember { mutableStateOf<Comment?>(null) }
     var preview by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
+    var showMention by remember { mutableStateOf(false) }
+    var mentionUid by remember { mutableStateOf("") }
 
     LaunchedEffect(postId, reload) {
         loading = post == null
@@ -422,7 +426,18 @@ fun PostDetailScreen(
                             useLabelAsPlaceholder = true,
                             maxLines = 4,
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(cs.secondaryContainer)
+                                .clickable { mentionUid = ""; showMention = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("@", color = cs.primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(6.dp))
                         Button(
                             onClick = { sendComment() },
                             enabled = !sending && commentInput.isNotBlank(),
@@ -467,8 +482,6 @@ fun PostDetailScreen(
                                 colors = CardDefaults.defaultColors(color = cs.surfaceContainer),
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                    // 作者名字 / 标题 / 正文 / 标签：长按可选中、复制、全选
-                                    SelectionContainer(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth()) {
                                     // 作者信息
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -506,24 +519,28 @@ fun PostDetailScreen(
 
                                     Spacer(Modifier.height(14.dp))
 
-                                    // 正文
-                                    if (p.title.isNotBlank()) {
-                                        Text(
-                                            text = p.title,
-                                            color = cs.onSurface,
-                                            fontSize = 21.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            lineHeight = 29.sp,
-                                        )
-                                        Spacer(Modifier.height(10.dp))
-                                    }
-                                    if (p.content.isNotBlank()) {
-                                        Text(
-                                            text = p.content,
-                                            color = cs.onSurface,
-                                            fontSize = 16.sp,
-                                            lineHeight = 26.sp,
-                                        )
+                                    // 标题 / 正文：仅这两部分支持长按选中、复制、全选
+                                    SelectionContainer(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            if (p.title.isNotBlank()) {
+                                                Text(
+                                                    text = p.title,
+                                                    color = cs.onSurface,
+                                                    fontSize = 21.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    lineHeight = 29.sp,
+                                                )
+                                                Spacer(Modifier.height(10.dp))
+                                            }
+                                            if (p.content.isNotBlank()) {
+                                                MentionText(
+                                                    text = p.content,
+                                                    color = cs.onSurface,
+                                                    fontSize = 16.sp,
+                                                    lineHeight = 26.sp,
+                                                )
+                                            }
+                                        }
                                     }
                                     if (p.tags.isNotEmpty()) {
                                         Spacer(Modifier.height(12.dp))
@@ -534,7 +551,6 @@ fun PostDetailScreen(
                                         ) {
                                             p.tags.forEach { t -> TagPill(text = t, onClick = { onOpenTag(t) }) }
                                         }
-                                    }
                                     }
                                     }
 
@@ -714,6 +730,42 @@ fun PostDetailScreen(
                 ImageViewer(dataUrl = data, watermark = wm, allowSave = allowSave) { preview = null }
             }
 
+            if (showMention) {
+                OverlayDialog(
+                    show = true,
+                    title = "艾特用户",
+                    summary = "输入对方 UID，将在评论中 @ 对方",
+                    onDismissRequest = { showMention = false },
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        TextField(
+                            value = mentionUid,
+                            onValueChange = { mentionUid = it.trim().take(20) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = "对方 UID",
+                            useLabelAsPlaceholder = true,
+                            singleLine = true,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TextButton(text = "取消", onClick = { showMention = false }, modifier = Modifier.weight(1f))
+                            Button(
+                                onClick = {
+                                    val u = mentionUid.trim().removePrefix("@")
+                                    if (u.isEmpty()) return@Button
+                                    commentInput = (commentInput.trimEnd() + " @" + u + " ").trimStart()
+                                    showMention = false
+                                    mentionUid = ""
+                                },
+                                enabled = mentionUid.isNotBlank(),
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColorsPrimary(),
+                            ) { Text("艾特") }
+                        }
+                    }
+                }
+            }
+
             InputDialog(
                 show = reportTarget != null,
                 title = if (reportTarget?.startsWith("comment:") == true) "举报评论" else "举报帖子",
@@ -837,7 +889,7 @@ private fun CommentItem(
                     lineHeight = 20.sp,
                 )
             } else {
-                Text(
+                MentionText(
                     text = comment.content,
                     color = cs.onSurface,
                     fontSize = 14.5.sp,

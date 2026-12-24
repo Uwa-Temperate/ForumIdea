@@ -199,7 +199,7 @@ fun TagsScreen(
                                         fontSize = 12.sp,
                                     )
                                 }
-                                if (app.me != null && tag.creatorUUID == app.me?.uuid) {
+                                if (app.me != null && (tag.creatorUUID == app.me?.uuid || app.me?.creator == true)) {
                                     IconButton(onClick = { tagToDelete = tag }) {
                                         Icon(MiuixIcons.Delete, "删除标签", tint = cs.onSurfaceVariantSummary)
                                     }
@@ -241,7 +241,7 @@ fun TagsScreen(
             ConfirmDialog(
                 show = tagToDelete != null,
                 title = "删除标签",
-                summary = "删除标签「#${tagToDelete?.name ?: ""}」后，已有帖子上的标签文字仍会保留，但标签不再出现在列表里。",
+                summary = "删除标签「#${tagToDelete?.name ?: ""}」后，该标签下的所有帖子、评论与附件都会被一并删除，无法恢复。",
                 confirmText = "删除",
                 danger = true,
                 onDismiss = { tagToDelete = null },

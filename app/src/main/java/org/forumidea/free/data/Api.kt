@@ -239,8 +239,25 @@ object Api {
             isFollowing = o.optBoolean("isFollowing"),
             isFollowedBy = o.optBoolean("isFollowedBy"),
             mutual = o.optBoolean("mutual"),
+            isBlocked = o.optBoolean("isBlocked"),
+            blockedMe = o.optBoolean("blockedMe"),
             groups = groups,
         )
+    }
+
+    suspend fun toggleBlock(uuid: String, block: Boolean): Boolean =
+        call("POST", "/api/v2/users/$uuid/block", JSONObject().put("block", block)).optBoolean("blocked")
+
+    suspend fun people(q: String = ""): List<PersonItem> {
+        val path = if (q.isBlank()) "/api/v2/people" else "/api/v2/people?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+        val arr = call("GET", path, auth = true).optJSONArray("users") ?: JSONArray()
+        val out = ArrayList<PersonItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val x = arr.optJSONObject(i) ?: continue
+            val u = User.from(x) ?: continue
+            out.add(PersonItem(u, x.optBoolean("mutual"), x.optBoolean("following")))
+        }
+        return out
     }
 
     suspend fun userComments(uuid: String): List<UserComment> {
@@ -390,14 +407,42 @@ object Api {
         call("POST", "/api/v2/messages/delete", JSONObject().put("ids", arr))
     }
 
-    suspend fun createGroup(name: String, bio: String, avatar: String, allUsers: Boolean = false): ConversationSummary =
+    suspend fun createGroup(name: String, bio: String, avatar: String): ConversationSummary =
         ConversationSummary.from(
             call(
                 "POST",
                 "/api/v2/groups",
-                JSONObject().put("name", name).put("bio", bio).put("avatar", avatar).put("allUsers", allUsers),
+                JSONObject().put("name", name).put("bio", bio).put("avatar", avatar),
             ).getJSONObject("conversation"),
         )
+
+    suspend fun dissolveGroup(id: String) {
+        call("DELETE", "/api/v2/groups/$id")
+    }
+
+    suspend fun inviteAllToGroup(id: String): Int =
+        call("POST", "/api/v2/groups/$id/members", JSONObject().put("all", true)).optInt("added")
+
+    suspend fun groupMutes(id: String): Map<String, Long> {
+        val arr = call("GET", "/api/v2/groups/$id/mutes").optJSONArray("mutes") ?: JSONArray()
+        val out = HashMap<String, Long>()
+        for (i in 0 until arr.length()) {
+            val x = arr.optJSONObject(i) ?: continue
+            out[x.optString("uuid")] = x.optLong("until")
+        }
+        return out
+    }
+
+    suspend fun muteGroupMember(id: String, uuid: String, minutes: Int) {
+        call("POST", "/api/v2/groups/$id/mutes", JSONObject().put("uuid", uuid).put("minutes", minutes))
+    }
+
+    suspend fun unmuteGroupMember(id: String, uuid: String) {
+        call("DELETE", "/api/v2/groups/$id/mutes/$uuid")
+    }
+
+    suspend fun togglePinConversation(id: String): Boolean =
+        call("POST", "/api/v2/conversations/$id/pin", JSONObject()).optBoolean("pinned")
 
     suspend fun updateGroup(
         id: String,
@@ -484,8 +529,8 @@ object Api {
         return AppVersionInfo(o.optInt("versionCode"), o.optString("versionName"), o.optString("apkUrl"), o.optString("note"))
     }
 
-    suspend fun injections(target: String): List<Injection> {
-        val arr = call("GET", "/api/v2/app/injections?target=${enc(target)}", auth = false).optJSONArray("injections") ?: JSONArray()
+    suspend fun injections(target: String, vc: Int = 0): List<Injection> {
+        val arr = call("GET", "/api/v2/app/injections?target=${enc(target)}&vc=$vc", auth = false).optJSONArray("injections") ?: JSONArray()
         val out = ArrayList<Injection>(arr.length())
         for (i in 0 until arr.length()) {
             val x = arr.optJSONObject(i) ?: continue

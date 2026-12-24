@@ -43,6 +43,7 @@ import org.forumidea.free.data.AppState
 import org.forumidea.free.data.DonationInfo
 import org.forumidea.free.ui.component.DataUrlImage
 import org.forumidea.free.ui.component.LoadingBox
+import org.forumidea.free.ui.component.MarkdownText
 import org.forumidea.free.util.formatDate
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -158,7 +159,7 @@ fun DonateScreen(onBack: () -> Unit) {
                 else -> {
                     if (!info?.text.isNullOrBlank()) {
                         Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp, insideMargin = PaddingValues(0.dp), colors = CardDefaults.defaultColors(color = cs.surfaceContainer)) {
-                            Text(info?.text ?: "", color = cs.onSurface, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(16.dp))
+                            MarkdownText(text = info?.text ?: "", color = cs.onSurface, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(16.dp))
                         }
                     }
                     if (!info?.qr.isNullOrBlank()) {

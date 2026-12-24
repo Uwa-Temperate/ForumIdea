@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     // AGP 9.0+ 内置 Kotlin 支持，不再需要 org.jetbrains.kotlin.android 插件
@@ -15,38 +13,26 @@ android {
         applicationId = "org.forumidea.free"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "3.1225.0"
+        versionCode = 24
+        versionName = "ChristmasSnapshot"
         vectorDrawables { useSupportLibrary = true }
     }
 
-    // 签名配置不提交到仓库：在仓库根目录创建 keystore.properties（已加入 .gitignore）
-    // storeFile=your.keystore
-    // storePassword=***
-    // keyAlias=***
-    // keyPassword=***
-    val keystorePropsFile = rootProject.file("keystore.properties")
-    val keystoreProps = Properties().apply {
-        if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
-    }
-
     signingConfigs {
-        if (keystorePropsFile.exists()) {
-            create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
-            }
+        create("release") {
+            storeFile = file("forumidea.keystore")
+            storePassword = "forumidea123"
+            keyAlias = "forumidea"
+            keyPassword = "forumidea123"
         }
     }
 
     buildTypes {
         release {
-            // R8 代码混淆/压缩 + 资源压缩
+            // R8 代码混淆/压缩 + 资源压缩，保护正式包
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

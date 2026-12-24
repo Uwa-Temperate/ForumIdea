@@ -229,7 +229,16 @@ data class UserPage(
     val isFollowing: Boolean = false,
     val isFollowedBy: Boolean = false,
     val mutual: Boolean = false,
+    val isBlocked: Boolean = false,
+    val blockedMe: Boolean = false,
     val groups: List<GroupInfo> = emptyList(),
+)
+
+/** 用户列表项（邀请入群 / 管理后台）。 */
+data class PersonItem(
+    val user: User,
+    val mutual: Boolean = false,
+    val following: Boolean = false,
 )
 
 /** 「我的评论」列表项：评论内容 + 所属帖子。 */
